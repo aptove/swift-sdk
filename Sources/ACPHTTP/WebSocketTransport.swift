@@ -68,6 +68,10 @@ public final class WebSocketTransport: Transport, @unchecked Sendable {
         // Create WebSocket task
         webSocketTask = session.webSocketTask(with: url)
 
+        // Bridge allows up to 50 MB messages; URLSessionWebSocketTask defaults to 1 MB.
+        // Without this, large file or image responses silently drop the connection.
+        webSocketTask?.maximumMessageSize = 50 * 1024 * 1024
+
         // Start the connection
         webSocketTask?.resume()
 
