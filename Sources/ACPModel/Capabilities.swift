@@ -377,6 +377,23 @@ public struct AgentAuthCapabilities: Codable, Sendable, Hashable {
         self.status = status
         self._meta = _meta
     }
+
+    // Custom decoder: some agents (e.g. claude-agent-acp) return `status` as an object `{}`
+    // rather than a Bool. Treat any non-Bool value as `true` (capability is present).
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.logout = try container.decodeIfPresent(LogoutCapabilities.self, forKey: .logout)
+        if container.contains(.status) {
+            self.status = (try? container.decode(Bool.self, forKey: .status)) ?? true
+        } else {
+            self.status = nil
+        }
+        self._meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case logout, status, _meta
+    }
 }
 
 /// **UNSTABLE** - Provider configuration capabilities supported by the agent.
