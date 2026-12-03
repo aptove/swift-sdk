@@ -1,6 +1,18 @@
 import ACPModel
+import Dispatch
 import Foundation
 import Logging
+#if canImport(Darwin)
+import Darwin
+#elseif canImport(Glibc)
+import Glibc
+#endif
+
+/// Direction of a raw ND-JSON wire message observed on ``StdioTransport``.
+public enum WireDirection: String, Sendable {
+    case incoming
+    case outgoing
+}
 
 /// STDIO transport implementation for ACP.
 ///
@@ -19,7 +31,7 @@ import Logging
 /// ```swift
 /// let transport = StdioTransport()
 ///
-/// // Start the transport
+/// // Start the transport (returns as soon as background read/write loops are running)
 /// try await transport.start()
 ///
 /// // Send a message
@@ -35,26 +47,33 @@ import Logging
 /// await transport.close()
 /// ```
 public final class StdioTransport: Transport, @unchecked Sendable {
+    private static let readChunkSize = 65_536
+    private static let maxLineBytes = 50 * 1024 * 1024 // 50 MB
+
     private let logger = Logger(label: "StdioTransport")
 
     private let stateActor: StateActor
     private let input: FileHandle
     private let output: FileHandle
-
-    // Task group for managing read/write tasks
-    private var taskGroup: TaskGroup<Void>?
+    private let onRawMessage: (@Sendable (WireDirection, String) -> Void)?
+    private let readQueue = DispatchQueue(label: "com.acp.stdio.read", qos: .userInitiated)
+    private let encoder = JSONEncoder()
+    private let decoder = JSONDecoder()
 
     /// Initialize a new STDIO transport.
     ///
     /// - Parameters:
     ///   - input: File handle for reading (defaults to standard input)
     ///   - output: File handle for writing (defaults to standard output)
+    ///   - onRawMessage: Optional callback invoked with raw ND-JSON lines as they are read or written
     public init(
         input: FileHandle = .standardInput,
-        output: FileHandle = .standardOutput
+        output: FileHandle = .standardOutput,
+        onRawMessage: (@Sendable (WireDirection, String) -> Void)? = nil
     ) {
         self.input = input
         self.output = output
+        self.onRawMessage = onRawMessage
         self.stateActor = StateActor()
     }
 
@@ -65,29 +84,20 @@ public final class StdioTransport: Transport, @unchecked Sendable {
     public func start() async throws {
         logger.trace("Starting transport")
 
-        // Ensure we're in created state
         try await stateActor.transitionTo(.starting)
 
-        // Start read and write tasks
-        await withTaskGroup(of: Void.self) { group in
-            // Read task
-            group.addTask {
-                await self.readLoop()
-            }
-
-            // Write task
-            group.addTask {
-                await self.writeLoop()
-            }
-
-            // Transition to started
-            try? await self.stateActor.transitionTo(.started)
-
-            // Wait for both tasks to complete
-            await group.waitForAll()
+        let writeTask = Task<Void, Never> { [weak self] in
+            guard let self else { return }
+            await self.writeLoop()
         }
 
-        logger.trace("Transport stopped")
+        await stateActor.setWriteTask(writeTask)
+        readQueue.async { [weak self] in
+            self?.blockingReadLoop()
+        }
+
+        try await stateActor.transitionTo(.started)
+        logger.trace("Transport started")
     }
 
     public func send(_ message: JsonRpcMessage) async throws {
@@ -106,7 +116,7 @@ public final class StdioTransport: Transport, @unchecked Sendable {
 
     // MARK: - Private Methods
 
-    private func readLoop() async {
+    private func blockingReadLoop() {
         logger.trace("Read loop started")
 
         defer {
@@ -114,27 +124,88 @@ public final class StdioTransport: Transport, @unchecked Sendable {
             Task { await self.close() }
         }
 
-        do {
-            while !Task.isCancelled {
-                // Read a line from stdin
-                guard let line = try await readLine() else {
-                    logger.trace("End of stream")
-                    break
-                }
+        var buffer = Data()
+        var readBuffer = [UInt8](repeating: 0, count: Self.readChunkSize)
+        let fd = input.fileDescriptor
+        let newline = UInt8(ascii: "\n")
+        let carriageReturn = UInt8(ascii: "\r")
 
-                // Parse JSON-RPC message
-                guard let message = try? parseMessage(line) else {
-                    logger.warning("Failed to parse message, skipping: \(line)")
-                    continue
-                }
-
-                logger.trace("Received message: \(message)")
-                await stateActor.deliver(message)
+        while !stateActor.isClosingOrClosed {
+            let bytesRead = readBuffer.withUnsafeMutableBytes { rawBuf -> Int in
+                guard let baseAddress = rawBuf.baseAddress else { return -1 }
+                #if canImport(Darwin)
+                return Darwin.read(fd, baseAddress, rawBuf.count)
+                #elseif canImport(Glibc)
+                return Glibc.read(fd, baseAddress, rawBuf.count)
+                #else
+                return -1
+                #endif
             }
-        } catch {
-            logger.error("Read loop error: \(error)")
-            await stateActor.reportError(error)
+
+            if bytesRead < 0 {
+                let err = errno
+                if err == EINTR { continue }
+                if !stateActor.isClosingOrClosed {
+                    logger.error("Read loop error: errno=\(err)")
+                }
+                break
+            }
+
+            if bytesRead == 0 {
+                // Flush any trailing line without newline before EOF
+                if !buffer.isEmpty {
+                    handleRawLineData(buffer, carriageReturn: carriageReturn)
+                    buffer.removeAll(keepingCapacity: false)
+                }
+                logger.trace("End of stream")
+                break
+            }
+
+            buffer.append(contentsOf: readBuffer[0..<bytesRead])
+
+            if buffer.count > Self.maxLineBytes, !buffer.contains(newline) {
+                logger.warning("Line exceeded maximum size (\(Self.maxLineBytes) bytes); discarding buffer")
+                buffer.removeAll(keepingCapacity: false)
+                continue
+            }
+
+            var lineStart = buffer.startIndex
+            while let newlineIndex = buffer[lineStart...].firstIndex(of: newline) {
+                let lineData = buffer[lineStart..<newlineIndex]
+                handleRawLineData(lineData, carriageReturn: carriageReturn)
+                lineStart = buffer.index(after: newlineIndex)
+            }
+
+            if lineStart > buffer.startIndex {
+                buffer.removeSubrange(buffer.startIndex..<lineStart)
+            }
         }
+    }
+
+    private func handleRawLineData<D: DataProtocol>(_ rawSlice: D, carriageReturn: UInt8) where D.Index == Data.Index {
+        var slice = Data(rawSlice)
+        if slice.last == carriageReturn {
+            slice.removeLast()
+        }
+        guard !slice.isEmpty else { return }
+
+        guard let line = String(data: slice, encoding: .utf8) else {
+            logger.warning("Failed to decode UTF-8 line from input")
+            return
+        }
+
+        let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        onRawMessage?(.incoming, trimmed)
+
+        guard let message = try? decoder.decode(JsonRpcMessage.self, from: Data(trimmed.utf8)) else {
+            logger.warning("Failed to parse message, skipping: \(trimmed)")
+            return
+        }
+
+        logger.trace("Received message: \(message)")
+        stateActor.deliver(message)
     }
 
     private func writeLoop() async {
@@ -147,61 +218,63 @@ public final class StdioTransport: Transport, @unchecked Sendable {
 
         do {
             for await message in stateActor.sendQueue {
-                // Serialize to JSON
-                let encoder = JSONEncoder()
-                let data = try encoder.encode(message)
+                if Task.isCancelled { break }
 
+                let data = try encoder.encode(message)
                 guard let json = String(data: data, encoding: .utf8) else {
                     logger.error("Failed to encode message as UTF-8")
                     continue
                 }
 
-                // Write line to stdout
-                try await writeLine(json)
+                onRawMessage?(.outgoing, json)
+
+                var payload = data
+                payload.append(UInt8(ascii: "\n"))
+                try writeAll(payload)
                 logger.trace("Sent message: \(message)")
             }
+        } catch is CancellationError {
+            logger.trace("Write loop cancelled")
         } catch {
-            logger.error("Write loop error: \(error)")
-            await stateActor.reportError(error)
+            if !stateActor.isClosingOrClosed {
+                logger.error("Write loop error: \(error)")
+            }
         }
     }
 
-    private func readLine() async throws -> String? {
-        // TODO: Implement proper async line reading
-        // For now, using synchronous FileHandle reading wrapped in Task
-        try await Task {
-            guard let data = try self.input.readLine() else {
-                return nil
-            }
-            return String(data: data, encoding: .utf8)
-        }.value
-    }
-
-    private func writeLine(_ line: String) async throws {
-        try await Task {
-            guard let data = (line + "\n").data(using: .utf8) else {
-                throw TransportError.encodingFailed
-            }
-            try self.output.write(contentsOf: data)
-        }.value
-    }
-
-    private func parseMessage(_ line: String) throws -> JsonRpcMessage {
-        let decoder = JSONDecoder()
-        guard let data = line.data(using: .utf8) else {
-            throw TransportError.decodingFailed
-        }
-        return try decoder.decode(JsonRpcMessage.self, from: data)
+    private func writeAll(_ data: Data) throws {
+        try output.write(contentsOf: data)
     }
 }
 
 // MARK: - State Actor
 
+private final class AtomicFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = false
+
+    var isSet: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return value
+    }
+
+    func set() {
+        lock.lock()
+        value = true
+        lock.unlock()
+    }
+}
+
 private actor StateActor {
     private var currentState: TransportState = .created
+    private let closingFlag = AtomicFlag()
+
     private let stateContinuation: AsyncStream<TransportState>.Continuation
     private let messageContinuation: AsyncStream<JsonRpcMessage>.Continuation
     private let sendContinuation: AsyncStream<JsonRpcMessage>.Continuation
+
+    private var writeTask: Task<Void, Never>?
 
     let stateStream: AsyncStream<TransportState>
     let messageStream: AsyncStream<JsonRpcMessage>
@@ -212,12 +285,22 @@ private actor StateActor {
         (messageStream, messageContinuation) = AsyncStream.makeStream()
         (sendQueue, sendContinuation) = AsyncStream.makeStream()
 
-        // Yield initial state
         stateContinuation.yield(.created)
     }
 
+    nonisolated var isClosingOrClosed: Bool {
+        closingFlag.isSet
+    }
+
+    nonisolated func deliver(_ message: JsonRpcMessage) {
+        messageContinuation.yield(message)
+    }
+
+    func setWriteTask(_ writeTask: Task<Void, Never>) {
+        self.writeTask = writeTask
+    }
+
     func transitionTo(_ newState: TransportState) throws {
-        // Validate state transition
         switch (currentState, newState) {
         case (.created, .starting),
              (.starting, .started),
@@ -225,6 +308,9 @@ private actor StateActor {
              (.starting, .closing),
              (.closing, .closed):
             currentState = newState
+            if newState == .closing || newState == .closed {
+                closingFlag.set()
+            }
             stateContinuation.yield(newState)
 
             if newState == .closed {
@@ -244,25 +330,28 @@ private actor StateActor {
         sendContinuation.yield(message)
     }
 
-    func deliver(_ message: JsonRpcMessage) {
-        messageContinuation.yield(message)
-    }
-
-    func reportError(_ error: Error) {
-        // TODO: Implement error reporting
-    }
-
     func close() {
-        if currentState != .closed && currentState != .closing {
-            try? transitionTo(.closing)
-            sendContinuation.finish()
-
-            // Transition to closed after cleanup
-            Task {
-                try? await Task.sleep(nanoseconds: 100_000_000) // 100ms grace period
-                try? self.transitionTo(.closed)
-            }
+        guard currentState != .closed && currentState != .closing else {
+            return
         }
+        if currentState == .created {
+            // Allow idempotent close before start()
+            closingFlag.set()
+            currentState = .closed
+            stateContinuation.yield(.closed)
+            stateContinuation.finish()
+            messageContinuation.finish()
+            sendContinuation.finish()
+            return
+        }
+
+        try? transitionTo(.closing)
+        writeTask?.cancel()
+        writeTask = nil
+        sendContinuation.finish()
+        messageContinuation.finish()
+
+        try? transitionTo(.closed)
     }
 }
 
@@ -273,26 +362,4 @@ public enum TransportError: Error {
     case notStarted
     case encodingFailed
     case decodingFailed
-}
-
-// MARK: - FileHandle Extension
-
-private extension FileHandle {
-    func readLine() throws -> Data? {
-        var data = Data()
-
-        while true {
-            let byte = try read(upToCount: 1)
-
-            guard let byte = byte, !byte.isEmpty else {
-                return data.isEmpty ? nil : data
-            }
-
-            if byte[0] == UInt8(ascii: "\n") {
-                return data
-            }
-
-            data.append(byte)
-        }
-    }
 }

@@ -400,15 +400,32 @@ public actor ClientConnection {
 
     /// Send a prompt to the agent.
     ///
-    /// - Parameter request: The prompt request
+    /// - Parameters:
+    ///   - request: The prompt request
+    ///   - timeoutSeconds: Optional timeout override in seconds (uses connection default if `nil`, or `.infinity` for no timeout)
     /// - Returns: The prompt response
     /// - Throws: Error if prompt fails
-    public func prompt(request: PromptRequest) async throws -> PromptResponse {
+    public func prompt(
+        request: PromptRequest,
+        timeoutSeconds: TimeInterval? = nil
+    ) async throws -> PromptResponse {
         guard state == .connected else {
             throw ClientError.notConnected
         }
 
-        return try await protocolLayer.prompt(request: request)
+        return try await protocolLayer.prompt(request: request, timeoutSeconds: timeoutSeconds)
+    }
+
+    /// Cancel an active prompt turn for the specified session.
+    ///
+    /// - Parameter sessionId: The session identifier to cancel
+    /// - Throws: Error if not connected or notification fails to send
+    public func cancel(sessionId: SessionId) async throws {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        try await protocolLayer.sendCancel(notification: CancelNotification(sessionId: sessionId))
     }
 
     // MARK: - Notification Handling
@@ -439,34 +456,44 @@ public actor ClientConnection {
             }
         }
 
-        // Register file system handlers if client supports them
+        // Register file system handlers if client supports them (both ACP v1 snake_case and legacy camelCase)
         if let fsOps = client as? FileSystemOperations {
-            // Read text file handler
-            await protocolLayer.onRequest(
-                method: "fs/readTextFile",
-                requestType: ReadTextFileRequest.self
-            ) { request in
-                let response = try await fsOps.readTextFile(
+            let readHandler: @Sendable (ReadTextFileRequest) async throws -> ReadTextFileResponse = { request in
+                try await fsOps.readTextFile(
                     path: request.path,
                     line: request.line,
                     limit: request.limit,
                     meta: request._meta
                 )
-                return response
             }
-
-            // Write text file handler
-            await protocolLayer.onRequest(
-                method: "fs/writeTextFile",
-                requestType: WriteTextFileRequest.self
-            ) { request in
-                let response = try await fsOps.writeTextFile(
+            let writeHandler: @Sendable (WriteTextFileRequest) async throws -> WriteTextFileResponse = { request in
+                try await fsOps.writeTextFile(
                     path: request.path,
                     content: request.content,
                     meta: request._meta
                 )
-                return response
             }
+
+            await protocolLayer.onRequest(
+                method: "fs/read_text_file",
+                requestType: ReadTextFileRequest.self,
+                handler: readHandler
+            )
+            await protocolLayer.onRequest(
+                method: "fs/readTextFile",
+                requestType: ReadTextFileRequest.self,
+                handler: readHandler
+            )
+            await protocolLayer.onRequest(
+                method: "fs/write_text_file",
+                requestType: WriteTextFileRequest.self,
+                handler: writeHandler
+            )
+            await protocolLayer.onRequest(
+                method: "fs/writeTextFile",
+                requestType: WriteTextFileRequest.self,
+                handler: writeHandler
+            )
         }
     }
 
@@ -485,7 +512,7 @@ public actor ClientConnection {
             }
 
             let notificationParams = try JSONDecoder().decode(NotificationParams.self, from: data)
-            await client.onSessionUpdate(notificationParams.update)
+            await client.onSessionUpdate(sessionId: SessionId(value: notificationParams.sessionId), notificationParams.update)
         } catch {
             // Log decode errors only if debugging
             #if DEBUG

@@ -36,11 +36,20 @@ extension Protocol {
 
     /// Send a prompt to the agent for processing.
     ///
-    /// - Parameter request: Prompt parameters including session ID and prompt content
+    /// - Parameters:
+    ///   - request: Prompt parameters including session ID and prompt content
+    ///   - timeoutSeconds: Optional timeout override in seconds (uses `Protocol` default if `nil`, or `.infinity` for no timeout)
     /// - Returns: The agent's response
     /// - Throws: ProtocolError if the request fails
-    public func prompt(request: PromptRequest) async throws -> PromptResponse {
-        let response = try await sendRequest(method: "session/prompt", params: request)
+    public func prompt(
+        request: PromptRequest,
+        timeoutSeconds: TimeInterval? = nil
+    ) async throws -> PromptResponse {
+        let response = try await sendRequest(
+            method: "session/prompt",
+            params: request,
+            timeoutSeconds: timeoutSeconds
+        )
         return try decodeResult(response.result, as: PromptResponse.self)
     }
 
