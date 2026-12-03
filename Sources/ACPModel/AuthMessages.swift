@@ -333,6 +333,87 @@ public struct LogoutResponse: AcpResponse, Codable, Sendable, Hashable {
     }
 }
 
+// MARK: - Auth State & Account (v1-unstable)
+
+/// **UNSTABLE** - Authentication state reported by `auth/status` and `auth/status_update`.
+///
+/// Well-known states are provided as static constants; unknown string values are
+/// preserved for forward compatibility.
+public struct AuthState: Codable, Sendable, Hashable, RawRepresentable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let authenticated = AuthState(rawValue: "authenticated")
+    public static let unauthenticated = AuthState(rawValue: "unauthenticated")
+    public static let notRequired = AuthState(rawValue: "not_required")
+    public static let unknown = AuthState(rawValue: "unknown")
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+extension AuthState: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        self.rawValue = value
+    }
+}
+
+extension AuthState: CustomStringConvertible {
+    public var description: String { rawValue }
+}
+
+/// **UNSTABLE** - Information about an authenticated account reported in `auth/status` or `auth/status_update`.
+public struct AuthAccount: Codable, Sendable, Hashable {
+    /// Human-readable account label
+    public let label: String
+
+    /// Optional longer description
+    public let description: String?
+
+    /// Whether this account is currently active
+    public let active: Bool?
+
+    /// Optional user display name
+    public let name: String?
+
+    /// Optional user email
+    public let email: String?
+
+    /// Optional organization name
+    public let organization: String?
+
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        label: String,
+        description: String? = nil,
+        active: Bool? = nil,
+        name: String? = nil,
+        email: String? = nil,
+        organization: String? = nil,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.label = label
+        self.description = description
+        self.active = active
+        self.name = name
+        self.email = email
+        self.organization = organization
+        self._meta = _meta
+    }
+}
+
 // MARK: - Auth Status Request
 
 /// **UNSTABLE** - Request parameters for the `auth/status` method.
@@ -348,12 +429,37 @@ public struct AuthStatusRequest: AcpRequest, Codable, Sendable, Hashable {
 
 /// **UNSTABLE** - Response to the `auth/status` method.
 ///
-/// Status of configured credentials, which does not guarantee that they are valid.
-/// `message` is an optional human-readable explanation of the authentication state.
+/// Conforms to the ACP v1-unstable `AuthStatusResponse` wire format (`state`, `accounts`, `_meta`),
+/// while preserving backward-compatible decoding of legacy `{authenticated, message}` payloads
+/// and convenience accessors.
 public struct AuthStatusResponse: AcpResponse, Codable, Sendable, Hashable {
+    /// Current authentication state
+    public let state: AuthState
+
+    /// Configured accounts, if available
+    public let accounts: [AuthAccount]?
+
+    /// Convenience boolean indicating whether `state == .authenticated` (backward compatibility)
     public let authenticated: Bool
+
+    /// Optional human-readable message (backward compatibility)
     public let message: String?
+
+    /// Optional metadata
     public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        state: AuthState,
+        accounts: [AuthAccount]? = nil,
+        message: String? = nil,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.state = state
+        self.accounts = accounts
+        self.authenticated = (state == .authenticated)
+        self.message = message
+        self._meta = _meta
+    }
 
     public init(
         authenticated: Bool,
@@ -361,7 +467,65 @@ public struct AuthStatusResponse: AcpResponse, Codable, Sendable, Hashable {
         _meta: MetaField? = nil // swiftlint:disable:this identifier_name
     ) {
         self.authenticated = authenticated
+        self.state = authenticated ? .authenticated : .unauthenticated
+        self.accounts = nil
         self.message = message
+        self._meta = _meta
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case state
+        case accounts
+        case authenticated
+        case message
+        case _meta // swiftlint:disable:this identifier_name
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if let decodedState = try container.decodeIfPresent(AuthState.self, forKey: .state) {
+            self.state = decodedState
+            self.authenticated = try container.decodeIfPresent(Bool.self, forKey: .authenticated)
+                ?? (decodedState == .authenticated)
+        } else {
+            let legacyAuth = try container.decode(Bool.self, forKey: .authenticated)
+            self.authenticated = legacyAuth
+            self.state = legacyAuth ? .authenticated : .unauthenticated
+        }
+        self.accounts = try container.decodeIfPresent([AuthAccount].self, forKey: .accounts)
+        self.message = try container.decodeIfPresent(String.self, forKey: .message)
+        self._meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(state, forKey: .state)
+        try container.encodeIfPresent(accounts, forKey: .accounts)
+        try container.encodeIfPresent(message, forKey: .message)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
+    }
+}
+
+// MARK: - Auth Status Update Notification
+
+/// **UNSTABLE** - Notification sent by the agent when authentication status changes (`auth/status_update`).
+public struct AuthStatusUpdateNotification: AcpNotification, Codable, Sendable, Hashable {
+    /// Updated authentication state
+    public let state: AuthState
+
+    /// Updated accounts list, if available
+    public let accounts: [AuthAccount]?
+
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        state: AuthState,
+        accounts: [AuthAccount]? = nil,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.state = state
+        self.accounts = accounts
         self._meta = _meta
     }
 }

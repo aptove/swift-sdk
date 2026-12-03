@@ -4,6 +4,7 @@ import Foundation
 public struct ToolCallUpdate: Codable, Sendable, Hashable {
     public let toolCallId: ToolCallId
     public let title: String
+    public let name: String?
     public let kind: ToolKind?
     public let status: ToolCallStatus?
     public let content: [ToolCallContent]
@@ -15,6 +16,7 @@ public struct ToolCallUpdate: Codable, Sendable, Hashable {
     public init(
         toolCallId: ToolCallId,
         title: String,
+        name: String? = nil,
         kind: ToolKind? = nil,
         status: ToolCallStatus? = nil,
         content: [ToolCallContent] = [],
@@ -25,6 +27,7 @@ public struct ToolCallUpdate: Codable, Sendable, Hashable {
     ) {
         self.toolCallId = toolCallId
         self.title = title
+        self.name = name
         self.kind = kind
         self.status = status
         self.content = content
@@ -38,6 +41,7 @@ public struct ToolCallUpdate: Codable, Sendable, Hashable {
         case sessionUpdate = "sessionUpdate"
         case toolCallId = "toolCallId"
         case title = "title"
+        case name = "name"
         case kind = "kind"
         case status = "status"
         case content = "content"
@@ -51,6 +55,7 @@ public struct ToolCallUpdate: Codable, Sendable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         toolCallId = try container.decode(ToolCallId.self, forKey: .toolCallId)
         title = try container.decode(String.self, forKey: .title)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
         kind = try container.decodeIfPresent(ToolKind.self, forKey: .kind)
         status = try container.decodeIfPresent(ToolCallStatus.self, forKey: .status)
         content = try container.decodeIfPresent([ToolCallContent].self, forKey: .content) ?? []
@@ -65,6 +70,7 @@ public struct ToolCallUpdate: Codable, Sendable, Hashable {
         try container.encode("tool_call", forKey: .sessionUpdate)
         try container.encode(toolCallId, forKey: .toolCallId)
         try container.encode(title, forKey: .title)
+        try container.encodeIfPresent(name, forKey: .name)
         try container.encodeIfPresent(kind, forKey: .kind)
         try container.encodeIfPresent(status, forKey: .status)
         if !content.isEmpty {
@@ -83,6 +89,7 @@ public struct ToolCallUpdate: Codable, Sendable, Hashable {
 public struct ToolCallUpdateData: Codable, Sendable, Hashable {
     public let toolCallId: ToolCallId
     public let title: String?
+    public let name: String?
     public let kind: ToolKind?
     public let status: ToolCallStatus?
     public let content: [ToolCallContent]?
@@ -94,6 +101,7 @@ public struct ToolCallUpdateData: Codable, Sendable, Hashable {
     public init(
         toolCallId: ToolCallId,
         title: String? = nil,
+        name: String? = nil,
         kind: ToolKind? = nil,
         status: ToolCallStatus? = nil,
         content: [ToolCallContent]? = nil,
@@ -104,6 +112,7 @@ public struct ToolCallUpdateData: Codable, Sendable, Hashable {
     ) {
         self.toolCallId = toolCallId
         self.title = title
+        self.name = name
         self.kind = kind
         self.status = status
         self.content = content
@@ -117,6 +126,7 @@ public struct ToolCallUpdateData: Codable, Sendable, Hashable {
         case sessionUpdate = "sessionUpdate"
         case toolCallId = "toolCallId"
         case title = "title"
+        case name = "name"
         case kind = "kind"
         case status = "status"
         case content = "content"
@@ -130,6 +140,7 @@ public struct ToolCallUpdateData: Codable, Sendable, Hashable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         toolCallId = try container.decode(ToolCallId.self, forKey: .toolCallId)
         title = try container.decodeIfPresent(String.self, forKey: .title)
+        name = try container.decodeIfPresent(String.self, forKey: .name)
         kind = try container.decodeIfPresent(ToolKind.self, forKey: .kind)
         status = try container.decodeIfPresent(ToolCallStatus.self, forKey: .status)
         content = try container.decodeIfPresent([ToolCallContent].self, forKey: .content)
@@ -144,6 +155,7 @@ public struct ToolCallUpdateData: Codable, Sendable, Hashable {
         try container.encode("tool_call_update", forKey: .sessionUpdate)
         try container.encode(toolCallId, forKey: .toolCallId)
         try container.encodeIfPresent(title, forKey: .title)
+        try container.encodeIfPresent(name, forKey: .name)
         try container.encodeIfPresent(kind, forKey: .kind)
         try container.encodeIfPresent(status, forKey: .status)
         try container.encodeIfPresent(content, forKey: .content)
@@ -190,50 +202,66 @@ public struct PlanUpdate: Codable, Sendable, Hashable {
 /// Available commands are ready or have changed.
 public struct AvailableCommandsUpdate: Codable, Sendable, Hashable {
     public let availableCommands: [AvailableCommand]
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
-    public init(availableCommands: [AvailableCommand]) {
+    public init(
+        availableCommands: [AvailableCommand],
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
         self.availableCommands = availableCommands
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
         case sessionUpdate = "sessionUpdate"
         case availableCommands = "availableCommands"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         availableCommands = try container.decode([AvailableCommand].self, forKey: .availableCommands)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode("available_commands_update", forKey: .sessionUpdate)
         try container.encode(availableCommands, forKey: .availableCommands)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 
 /// The current mode of the session has changed.
 public struct CurrentModeUpdate: Codable, Sendable, Hashable {
     public let currentModeId: SessionModeId
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
-    public init(currentModeId: SessionModeId) {
+    public init(
+        currentModeId: SessionModeId,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
         self.currentModeId = currentModeId
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
         case sessionUpdate = "sessionUpdate"
         case currentModeId = "currentModeId"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         currentModeId = try container.decode(SessionModeId.self, forKey: .currentModeId)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode("current_mode_update", forKey: .sessionUpdate)
         try container.encode(currentModeId, forKey: .currentModeId)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 
@@ -352,45 +380,59 @@ public struct PlanUpdateV2: Codable, Sendable, Hashable {
     }
 }
 
-/// **UNSTABLE** - Signals that a plan has been dismissed/removed.
+/// Signals that a plan has been dismissed/removed.
 public struct PlanRemovedUpdate: Codable, Sendable, Hashable {
     public let id: String
     public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    /// Schema-aligned alias for `id`.
+    public var planId: String { id }
 
     public init(id: String, _meta: MetaField? = nil) { // swiftlint:disable:this identifier_name
         self.id = id
         self._meta = _meta
     }
 
+    public init(planId: String, _meta: MetaField? = nil) { // swiftlint:disable:this identifier_name
+        self.id = planId
+        self._meta = _meta
+    }
+
     private enum CodingKeys: String, CodingKey {
         case sessionUpdate = "sessionUpdate"
+        case planId = "planId"
         case id = "id"
         case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        id = try container.decode(String.self, forKey: .id)
+        id = try container.decodeIfPresent(String.self, forKey: .planId)
+            ?? container.decode(String.self, forKey: .id)
         _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode("plan_removed", forKey: .sessionUpdate)
-        try container.encode(id, forKey: .id)
+        try container.encode(id, forKey: .planId)
         try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 
 /// Unknown session update for forward compatibility.
 ///
-/// Captures any session update type not recognized by this SDK version.
+/// Captures any session update type not recognized by this SDK version along with its raw JSON payload.
 public struct UnknownSessionUpdate: Sendable, Hashable {
     /// The raw session update type discriminator value
     public let sessionUpdateType: String
 
-    public init(sessionUpdateType: String) {
+    /// The full raw JSON object for lossless round-tripping
+    public let rawData: JsonValue?
+
+    public init(sessionUpdateType: String, rawData: JsonValue? = nil) {
         self.sessionUpdateType = sessionUpdateType
+        self.rawData = rawData
     }
 }
 

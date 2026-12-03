@@ -81,7 +81,7 @@ public struct JsonRpcError: Codable, Sendable {
     }
 
     /// Error information for JSON-RPC errors.
-    public struct ErrorInfo: Codable, Sendable {
+    public struct ErrorInfo: Codable, Sendable, Hashable {
         /// The error code
         public let code: Int
 
@@ -122,6 +122,9 @@ public enum JsonRpcErrorCode: Int {
     /// Internal JSON-RPC error
     case internalError = -32603
 
+    /// Request was cancelled (ACP v1 / LSP)
+    case requestCancelled = -32800
+
     // ACP-specific error codes
 
     /// Authentication is required to perform this operation
@@ -129,6 +132,12 @@ public enum JsonRpcErrorCode: Int {
 
     /// The requested resource was not found
     case resourceNotFound = -32001
+
+    /// Resource not found (ACP v1 schema code)
+    case resourceNotFoundV1 = -32002
+
+    /// URL elicitation is required to complete the operation
+    case urlElicitationRequired = -32042
 }
 
 /// A JSON-RPC 2.0 notification message.

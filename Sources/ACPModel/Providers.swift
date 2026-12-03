@@ -45,10 +45,16 @@ extension LlmProtocol: ExpressibleByStringLiteral {
 public struct ProviderCurrentConfig: Codable, Sendable, Hashable {
     public let apiType: LlmProtocol
     public let baseUrl: String
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
-    public init(apiType: LlmProtocol, baseUrl: String) {
+    public init(
+        apiType: LlmProtocol,
+        baseUrl: String,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
         self.apiType = apiType
         self.baseUrl = baseUrl
+        self._meta = _meta
     }
 }
 
@@ -171,3 +177,11 @@ public struct DisableProvidersResponse: AcpResponse, Codable, Sendable, Hashable
         self._meta = _meta
     }
 }
+
+// MARK: - Schema-Aligned Typealiases
+
+public typealias ProviderId = String
+public typealias SetProviderRequest = SetProvidersRequest
+public typealias SetProviderResponse = SetProvidersResponse
+public typealias DisableProviderRequest = DisableProvidersRequest
+public typealias DisableProviderResponse = DisableProvidersResponse
