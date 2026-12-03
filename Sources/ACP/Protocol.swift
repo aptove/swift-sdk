@@ -159,9 +159,6 @@ public actor Protocol {
     ///
     /// - Throws: ProtocolError if the transport fails to start
     public func start() async throws {
-        // Register built-in cancel request handler
-        registerCancelRequestHandler()
-
         // Start transport
         try await transport.start()
 
@@ -209,13 +206,6 @@ public actor Protocol {
     }
 
     // MARK: - Cancellation Support
-
-    /// Registers the built-in handler for cancel request notifications.
-    private func registerCancelRequestHandler() {
-        notificationHandlers["$/cancel_request"] = { [weak self] notification in
-            await self?.handleCancelRequest(notification)
-        }
-    }
 
     /// Handles an incoming cancel request notification.
     private func handleCancelRequest(_ notification: JsonRpcNotification) async {
@@ -622,6 +612,11 @@ public actor Protocol {
 
     /// Handles an incoming notification.
     private func handleNotification(_ notification: JsonRpcNotification) async {
+        // Always process built-in $/cancel_request cancellation in addition to any registered handler
+        if notification.method == "$/cancel_request" {
+            await handleCancelRequest(notification)
+        }
+
         guard let handler = notificationHandlers[notification.method] else {
             // Log warning for unhandled notification
             return

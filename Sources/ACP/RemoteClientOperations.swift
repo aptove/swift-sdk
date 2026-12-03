@@ -72,7 +72,7 @@ internal final class RemoteClientOperations: AgentContext, @unchecked Sendable {
             meta: meta
         )
         let response = try await protocolLayer.sendRequest(
-            method: "fs/readTextFile",
+            method: "fs/read_text_file",
             params: request
         )
         return try decodeResult(response.result, as: ReadTextFileResponse.self)
@@ -94,7 +94,7 @@ internal final class RemoteClientOperations: AgentContext, @unchecked Sendable {
             meta: meta
         )
         let response = try await protocolLayer.sendRequest(
-            method: "fs/writeTextFile",
+            method: "fs/write_text_file",
             params: request
         )
         return try decodeResult(response.result, as: WriteTextFileResponse.self)
@@ -164,7 +164,7 @@ internal final class RemoteClientOperations: AgentContext, @unchecked Sendable {
             meta: meta
         )
         let response = try await protocolLayer.sendRequest(
-            method: "terminal/waitForExit",
+            method: "terminal/wait_for_exit",
             params: request
         )
         return try decodeResult(response.result, as: WaitForTerminalExitResponse.self)
@@ -236,6 +236,23 @@ internal final class RemoteClientOperations: AgentContext, @unchecked Sendable {
     public func completeElicitation(_ notification: CompleteElicitationNotification) async throws {
         try await protocolLayer.sendNotification(
             method: "elicitation/complete",
+            params: notification
+        )
+    }
+
+    // MARK: - MCP-over-ACP & Auth Status Operations
+
+    public func sendMcpMessage(_ request: MessageMcpRequest) async throws -> MessageMcpResponse {
+        let response = try await protocolLayer.sendRequest(
+            method: "mcp/message",
+            params: request
+        )
+        return try decodeResult(response.result, as: MessageMcpResponse.self)
+    }
+
+    public func sendAuthStatusUpdate(_ notification: AuthStatusUpdateNotification) async throws {
+        try await protocolLayer.sendNotification(
+            method: "auth/status_update",
             params: notification
         )
     }

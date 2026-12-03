@@ -89,6 +89,23 @@ extension Protocol {
         return try decodeResult(response.result, as: AuthenticateResponse.self)
     }
 
+    /// Terminate the current authenticated session (`logout`).
+    public func logout(request: LogoutRequest = LogoutRequest()) async throws -> LogoutResponse {
+        let response = try await sendRequest(method: "logout", params: request)
+        return try decodeResult(response.result, as: LogoutResponse.self)
+    }
+
+    /// **UNSTABLE** - Query the agent's authentication status (`auth/status`).
+    public func authStatus(request: AuthStatusRequest = AuthStatusRequest()) async throws -> AuthStatusResponse {
+        let response = try await sendRequest(method: "auth/status", params: request)
+        return try decodeResult(response.result, as: AuthStatusResponse.self)
+    }
+
+    /// **UNSTABLE** - Send an authentication status update notification (`auth/status_update`).
+    public func sendAuthStatusUpdate(notification: AuthStatusUpdateNotification) async throws {
+        try await sendNotification(method: "auth/status_update", params: notification)
+    }
+
     /// **UNSTABLE**
     ///
     /// Set the model for a session.
@@ -154,6 +171,93 @@ extension Protocol {
     public func resumeSession(request: ResumeSessionRequest) async throws -> ResumeSessionResponse {
         let response = try await sendRequest(method: "session/resume", params: request)
         return try decodeResult(response.result, as: ResumeSessionResponse.self)
+    }
+
+    /// Delete a session from history (`session/delete`).
+    public func deleteSession(request: DeleteSessionRequest) async throws -> DeleteSessionResponse {
+        let response = try await sendRequest(method: "session/delete", params: request)
+        return try decodeResult(response.result, as: DeleteSessionResponse.self)
+    }
+
+    /// Close an active session (`session/close`).
+    @available(*, message: "Unstable API - may change without notice")
+    public func closeSession(request: CloseSessionRequest) async throws -> CloseSessionResponse {
+        let response = try await sendRequest(method: "session/close", params: request)
+        return try decodeResult(response.result, as: CloseSessionResponse.self)
+    }
+
+    /// **UNSTABLE** - Archive a session (`session/archive`).
+    public func archiveSession(request: ArchiveSessionRequest) async throws -> ArchiveSessionResponse {
+        let response = try await sendRequest(method: "session/archive", params: request)
+        return try decodeResult(response.result, as: ArchiveSessionResponse.self)
+    }
+
+    /// **UNSTABLE** - Unarchive a session (`session/unarchive`).
+    public func unarchiveSession(request: UnarchiveSessionRequest) async throws -> UnarchiveSessionResponse {
+        let response = try await sendRequest(method: "session/unarchive", params: request)
+        return try decodeResult(response.result, as: UnarchiveSessionResponse.self)
+    }
+
+    /// **UNSTABLE** - Query session lifecycle status (`session/status`).
+    public func sessionStatus(request: SessionStatusRequest) async throws -> SessionStatusResponse {
+        let response = try await sendRequest(method: "session/status", params: request)
+        return try decodeResult(response.result, as: SessionStatusResponse.self)
+    }
+
+    /// **UNSTABLE** - Query available session modes and config options (`session/options`).
+    public func sessionOptions(request: SessionOptionsRequest) async throws -> SessionOptionsResponse {
+        let response = try await sendRequest(method: "session/options", params: request)
+        return try decodeResult(response.result, as: SessionOptionsResponse.self)
+    }
+
+    /// **UNSTABLE** - Update a session's display title (`session/set_title`).
+    public func setSessionTitle(request: SetSessionTitleRequest) async throws -> SetSessionTitleResponse {
+        let response = try await sendRequest(method: "session/set_title", params: request)
+        return try decodeResult(response.result, as: SetSessionTitleResponse.self)
+    }
+
+    // MARK: - Providers
+
+    /// **UNSTABLE** - List configurable LLM providers (`providers/list`).
+    public func listProviders(request: ListProvidersRequest = ListProvidersRequest()) async throws -> ListProvidersResponse {
+        let response = try await sendRequest(method: "providers/list", params: request)
+        return try decodeResult(response.result, as: ListProvidersResponse.self)
+    }
+
+    /// **UNSTABLE** - Set/replace configuration for a provider (`providers/set`).
+    public func setProvider(request: SetProvidersRequest) async throws -> SetProvidersResponse {
+        let response = try await sendRequest(method: "providers/set", params: request)
+        return try decodeResult(response.result, as: SetProvidersResponse.self)
+    }
+
+    /// **UNSTABLE** - Disable a provider (`providers/disable`).
+    public func disableProvider(request: DisableProvidersRequest) async throws -> DisableProvidersResponse {
+        let response = try await sendRequest(method: "providers/disable", params: request)
+        return try decodeResult(response.result, as: DisableProvidersResponse.self)
+    }
+
+    // MARK: - MCP-over-ACP & Elicitation
+
+    /// **UNSTABLE** - Send an `mcp/message` request (agent -> client).
+    public func sendMcpMessage(request: MessageMcpRequest) async throws -> MessageMcpResponse {
+        let response = try await sendRequest(method: "mcp/message", params: request)
+        return try decodeResult(response.result, as: MessageMcpResponse.self)
+    }
+
+    /// **UNSTABLE** - Send an `mcp/message` notification (client -> agent).
+    public func sendMcpMessageNotification(notification: MessageMcpNotification) async throws {
+        try await sendNotification(method: "mcp/message", params: notification)
+    }
+
+    /// Send an `elicitation/create` request (agent -> client).
+    public func createElicitation(request: CreateElicitationRequest) async throws -> CreateElicitationResponse {
+        let response = try await sendRequest(method: "elicitation/create", params: request)
+        return try decodeResult(response.result, as: CreateElicitationResponse.self)
+    }
+
+    /// Send an `elicitation/complete` notification (agent -> client).
+    public func completeElicitation(notification: CompleteElicitationNotification) async throws {
+        try await sendNotification(method: "elicitation/complete", params: notification)
     }
 
     // MARK: - Generic Request

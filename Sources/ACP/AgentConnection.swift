@@ -160,6 +160,38 @@ public actor AgentConnection {
             try await self?.handleLogout(request) ?? .null
         }
 
+        await proto.onRequest(method: "authenticate") { [weak self] request in
+            try await self?.handleAuthenticate(request) ?? .null
+        }
+
+        await proto.onRequest(method: "auth/status") { [weak self] request in
+            try await self?.handleAuthStatus(request) ?? .null
+        }
+
+        await proto.onRequest(method: "session/delete") { [weak self] request in
+            try await self?.handleDeleteSession(request) ?? .null
+        }
+
+        await proto.onRequest(method: "session/archive") { [weak self] request in
+            try await self?.handleArchiveSession(request) ?? .null
+        }
+
+        await proto.onRequest(method: "session/unarchive") { [weak self] request in
+            try await self?.handleUnarchiveSession(request) ?? .null
+        }
+
+        await proto.onRequest(method: "session/status") { [weak self] request in
+            try await self?.handleSessionStatus(request) ?? .null
+        }
+
+        await proto.onRequest(method: "session/options") { [weak self] request in
+            try await self?.handleSessionOptions(request) ?? .null
+        }
+
+        await proto.onRequest(method: "session/set_title") { [weak self] request in
+            try await self?.handleSetSessionTitle(request) ?? .null
+        }
+
         await proto.onRequest(method: "session/close") { [weak self] request in
             try await self?.handleCloseSession(request) ?? .null
         }
@@ -186,6 +218,19 @@ public actor AgentConnection {
 
         await proto.onRequest(method: "nes/suggest") { [weak self] request in
             try await self?.handleSuggestNes(request) ?? .null
+        }
+
+        // Notification handlers (client -> agent)
+        await proto.onNotification(method: "session/cancel") { [weak self] notification in
+            await self?.handleCancelNotification(notification)
+        }
+
+        await proto.onNotification(method: "$/cancel_request") { [weak self] notification in
+            await self?.handleCancelRequestNotification(notification)
+        }
+
+        await proto.onNotification(method: "mcp/message") { [weak self] notification in
+            await self?.handleMcpMessageNotification(notification)
         }
     }
 
@@ -224,6 +269,7 @@ public actor AgentConnection {
         let response = InitializeResponse(
             protocolVersion: initRequest.protocolVersion,
             agentCapabilities: agent.capabilities,
+            authMethods: agent.authMethods,
             agentInfo: agent.info
         )
 
@@ -246,7 +292,7 @@ public actor AgentConnection {
 
     /// Handle list sessions request.
     private func handleListSessions(_ request: JsonRpcRequest) async throws -> JsonValue {
-        let listRequest: ListSessionsRequest = try decodeParams(request.params)
+        let listRequest: ListSessionsRequest = try decodeOptionalParams(request.params)
         let response = try await agent.listSessions(request: listRequest)
         return try encodeResult(response)
     }
@@ -305,16 +351,72 @@ public actor AgentConnection {
         return try encodeResult(response)
     }
 
-    /// Handle logout request (unstable API).
+    /// Handle logout request.
     private func handleLogout(_ request: JsonRpcRequest) async throws -> JsonValue {
-        let logoutRequest: LogoutRequest = try decodeParams(request.params)
+        let logoutRequest: LogoutRequest = try decodeOptionalParams(request.params)
         let response = try await agent.logout(request: logoutRequest)
+        return try encodeResult(response)
+    }
+
+    /// Handle authenticate request.
+    private func handleAuthenticate(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let authRequest: AuthenticateRequest = try decodeParams(request.params)
+        let response = try await agent.authenticate(request: authRequest)
+        return try encodeResult(response)
+    }
+
+    /// Handle auth/status request (unstable API).
+    private func handleAuthStatus(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let statusRequest: AuthStatusRequest = try decodeOptionalParams(request.params)
+        let response = try await agent.authStatus(request: statusRequest)
+        return try encodeResult(response)
+    }
+
+    /// Handle delete session request.
+    private func handleDeleteSession(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let req: DeleteSessionRequest = try decodeParams(request.params)
+        let response = try await agent.deleteSession(request: req)
+        return try encodeResult(response)
+    }
+
+    /// Handle archive session request (unstable API).
+    private func handleArchiveSession(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let req: ArchiveSessionRequest = try decodeParams(request.params)
+        let response = try await agent.archiveSession(request: req)
+        return try encodeResult(response)
+    }
+
+    /// Handle unarchive session request (unstable API).
+    private func handleUnarchiveSession(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let req: UnarchiveSessionRequest = try decodeParams(request.params)
+        let response = try await agent.unarchiveSession(request: req)
+        return try encodeResult(response)
+    }
+
+    /// Handle session/status request (unstable API).
+    private func handleSessionStatus(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let req: SessionStatusRequest = try decodeParams(request.params)
+        let response = try await agent.sessionStatus(request: req)
+        return try encodeResult(response)
+    }
+
+    /// Handle session/options request (unstable API).
+    private func handleSessionOptions(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let req: SessionOptionsRequest = try decodeParams(request.params)
+        let response = try await agent.sessionOptions(request: req)
+        return try encodeResult(response)
+    }
+
+    /// Handle session/set_title request (unstable API).
+    private func handleSetSessionTitle(_ request: JsonRpcRequest) async throws -> JsonValue {
+        let req: SetSessionTitleRequest = try decodeParams(request.params)
+        let response = try await agent.setSessionTitle(request: req)
         return try encodeResult(response)
     }
 
     /// Handle list providers request (unstable API).
     private func handleListProviders(_ request: JsonRpcRequest) async throws -> JsonValue {
-        let req: ListProvidersRequest = try decodeParams(request.params)
+        let req: ListProvidersRequest = try decodeOptionalParams(request.params)
         let response = try await agent.listProviders(request: req)
         return try encodeResult(response)
     }
@@ -361,9 +463,29 @@ public actor AgentConnection {
         return try encodeResult(response)
     }
 
+    // MARK: - Notification Handlers
+
+    private func handleCancelNotification(_ notification: JsonRpcNotification) async {
+        guard let params = notification.params,
+              let cancel: CancelNotification = try? decodeParams(params) else { return }
+        await agent.handleCancel(notification: cancel)
+    }
+
+    private func handleCancelRequestNotification(_ notification: JsonRpcNotification) async {
+        guard let params = notification.params,
+              let cancelReq: CancelRequestNotification = try? decodeParams(params) else { return }
+        await agent.handleCancelRequest(notification: cancelReq)
+    }
+
+    private func handleMcpMessageNotification(_ notification: JsonRpcNotification) async {
+        guard let params = notification.params,
+              let mcpNotif: MessageMcpNotification = try? decodeParams(params) else { return }
+        await agent.handleMcpMessageNotification(mcpNotif)
+    }
+
     // MARK: - Outbound
 
-    /// Send a session update to the client.
+    /// Send a session update to the client (legacy method).
     ///
     /// - Parameter update: The session update to send
     /// - Throws: Error if sending fails
@@ -379,6 +501,46 @@ public actor AgentConnection {
         try await proto.sendNotification(method: "acp/session/update", params: update)
     }
 
+    /// Send a `session/update` notification to the client.
+    public func sendSessionNotification(_ notification: SessionNotification) async throws {
+        guard state == .connected, let proto = protocolLayer else {
+            throw AgentConnectionError.notConnected
+        }
+        try await proto.sendNotification(method: "session/update", params: notification)
+    }
+
+    /// **UNSTABLE** - Send an `auth/status_update` notification to the client.
+    public func sendAuthStatusUpdate(_ notification: AuthStatusUpdateNotification) async throws {
+        guard state == .connected, let proto = protocolLayer else {
+            throw AgentConnectionError.notConnected
+        }
+        try await proto.sendAuthStatusUpdate(notification: notification)
+    }
+
+    /// **UNSTABLE** - Send an `mcp/message` request to the client.
+    public func sendMcpMessage(request: MessageMcpRequest) async throws -> MessageMcpResponse {
+        guard state == .connected, let proto = protocolLayer else {
+            throw AgentConnectionError.notConnected
+        }
+        return try await proto.sendMcpMessage(request: request)
+    }
+
+    /// Send an `elicitation/create` request to the client.
+    public func createElicitation(request: CreateElicitationRequest) async throws -> CreateElicitationResponse {
+        guard state == .connected, let proto = protocolLayer else {
+            throw AgentConnectionError.notConnected
+        }
+        return try await proto.createElicitation(request: request)
+    }
+
+    /// Send an `elicitation/complete` notification to the client.
+    public func completeElicitation(_ notification: CompleteElicitationNotification) async throws {
+        guard state == .connected, let proto = protocolLayer else {
+            throw AgentConnectionError.notConnected
+        }
+        try await proto.completeElicitation(notification: notification)
+    }
+
     // MARK: - Helpers
 
     /// Decode request params to a Codable type.
@@ -388,6 +550,18 @@ public actor AgentConnection {
         }
 
         let data = try JSONEncoder().encode(params)
+        return try JSONDecoder().decode(T.self, from: data)
+    }
+
+    /// Decode optional request params, defaulting to `{}` when omitted or null.
+    private func decodeOptionalParams<T: Decodable>(_ params: JsonValue?) throws -> T {
+        let effective: JsonValue
+        if let params, params != .null {
+            effective = params
+        } else {
+            effective = .object([:])
+        }
+        let data = try JSONEncoder().encode(effective)
         return try JSONDecoder().decode(T.self, from: data)
     }
 
