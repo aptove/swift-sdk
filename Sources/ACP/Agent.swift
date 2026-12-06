@@ -194,6 +194,16 @@ public protocol Agent: Sendable {
     /// **UNSTABLE** - Set a session's display title (`session/set_title`).
     func setSessionTitle(request: SetSessionTitleRequest) async throws -> SetSessionTitleResponse
 
+    /// Called after the session creation response has been sent to the client.
+    ///
+    /// Use this to send initial notifications (e.g., `AvailableCommandsUpdate`)
+    /// without blocking the session creation response.
+    ///
+    /// - Parameters:
+    ///   - sessionId: The ID of the newly created session
+    ///   - context: Context providing access to client operations
+    func postInitialize(sessionId: SessionId, context: AgentContext) async
+
     /// Handle a `session/cancel` notification from the client.
     func handleCancel(notification: CancelNotification) async
 
@@ -366,6 +376,9 @@ public extension Agent {
     func setSessionTitle(request: SetSessionTitleRequest) async throws -> SetSessionTitleResponse {
         throw AgentError.notImplemented(method: "session/set_title")
     }
+
+    /// Default postInitialize does nothing.
+    func postInitialize(sessionId: SessionId, context: AgentContext) async {}
 
     /// Default cancel notification handler does nothing.
     func handleCancel(notification: CancelNotification) async {}

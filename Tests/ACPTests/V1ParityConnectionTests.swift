@@ -378,4 +378,83 @@ internal final class V1ParityConnectionTests: XCTestCase {
         try? clientToAgent.fileHandleForWriting.close()
         try? agentToClient.fileHandleForWriting.close()
     }
+
+    // MARK: - postInitialize
+
+    func testPostInitializeSendsNotificationAfterSessionCreation() async throws {
+        final class PostInitAgent: Agent, @unchecked Sendable {
+            var capabilities: AgentCapabilities { AgentCapabilities() }
+            var info: Implementation? { Implementation(name: "PostInitAgent", version: "1.0") }
+
+            func createSession(request: NewSessionRequest) async throws -> NewSessionResponse {
+                NewSessionResponse(sessionId: "sess-postinit-1")
+            }
+
+            func handlePrompt(request: PromptRequest, context: AgentContext) async throws -> PromptResponse {
+                PromptResponse(stopReason: .endTurn)
+            }
+
+            func postInitialize(sessionId: SessionId, context: AgentContext) async {
+                try? await context.notify(notification: .availableCommandsUpdate(
+                    AvailableCommandsUpdate(availableCommands: [
+                        AvailableCommand(name: "test-cmd", description: "A test command")
+                    ])
+                ))
+            }
+        }
+
+        final class PostInitClient: Client, @unchecked Sendable {
+            let updates = EventBox<SessionUpdate>()
+            var capabilities: ClientCapabilities { ClientCapabilities() }
+
+            func onSessionUpdate(_ update: SessionUpdate) async {
+                await updates.append(update)
+            }
+
+            func onSessionUpdate(sessionId: SessionId, _ update: SessionUpdate) async {
+                await updates.append(update)
+            }
+        }
+
+        let clientToAgent = Pipe()
+        let agentToClient = Pipe()
+
+        let agentTransport = StdioTransport(
+            input: clientToAgent.fileHandleForReading,
+            output: agentToClient.fileHandleForWriting
+        )
+        let clientTransport = StdioTransport(
+            input: agentToClient.fileHandleForReading,
+            output: clientToAgent.fileHandleForWriting
+        )
+
+        let agent = PostInitAgent()
+        let client = PostInitClient()
+
+        let agentConn = AgentConnection(transport: agentTransport, agent: agent)
+        let clientConn = ClientConnection(transport: clientTransport, client: client)
+
+        try await agentConn.start()
+        _ = try await clientConn.connect()
+
+        _ = try await clientConn.createSession(request: NewSessionRequest(cwd: "/tmp", mcpServers: []))
+
+        // Give postInitialize time to execute and notification to arrive
+        try await Task.sleep(nanoseconds: 200_000_000)
+
+        let received = await client.updates.snapshot()
+        XCTAssertFalse(received.isEmpty, "Expected at least one update from postInitialize")
+        let hasCommandsUpdate = received.contains { update in
+            if case .availableCommandsUpdate(let cmd) = update {
+                return cmd.availableCommands.first?.name == "test-cmd"
+            }
+            return false
+        }
+        XCTAssertTrue(hasCommandsUpdate, "Expected AvailableCommandsUpdate from postInitialize")
+
+        await clientConn.disconnect()
+        await agentConn.stop()
+        try? clientToAgent.fileHandleForWriting.close()
+        try? agentToClient.fileHandleForWriting.close()
+    }
 }

@@ -263,7 +263,27 @@ public actor AgentConnection {
     private func handleNewSession(_ request: JsonRpcRequest) async throws -> JsonValue {
         let sessionRequest: NewSessionRequest = try decodeParams(request.params)
         let response = try await agent.createSession(request: sessionRequest)
-        return try encodeResult(response)
+        let result = try encodeResult(response)
+
+        // Schedule postInitialize to run after the response is sent.
+        // This allows the agent to send initial notifications (e.g. AvailableCommandsUpdate)
+        // without blocking the session creation response.
+        let sessionId = response.sessionId
+        if let proto = self.protocolLayer {
+            let agent = self.agent
+            let caps = self.clientCapabilities ?? ClientCapabilities()
+            Task { [weak self] in
+                let context = RemoteClientOperations(
+                    sessionId: sessionId,
+                    clientCapabilities: caps,
+                    protocolLayer: proto
+                )
+                await agent.postInitialize(sessionId: sessionId, context: context)
+                _ = self // prevent warning
+            }
+        }
+
+        return result
     }
 
     /// Handle load session request.
