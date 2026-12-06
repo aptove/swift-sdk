@@ -11,7 +11,7 @@
 
 A Swift implementation of the [Agent Client Protocol (ACP)](https://agentclientprotocol.com) for building AI agent clients and servers. Ship ACP-compliant agents, clients, and transports for iOS apps, macOS tools, CLI utilities, or any Swift-based host.
 
-> **Note:** This SDK is a Swift port of the [ACP Kotlin SDK](https://github.com/agentclientprotocol/kotlin-sdk) (v0.33.0), providing equivalent functionality with Swift-native APIs and idioms.
+> **Note:** This SDK is a Swift port of the [ACP Kotlin SDK](https://github.com/agentclientprotocol/kotlin-sdk) (v0.35.0), providing equivalent functionality with Swift-native APIs and idioms.
 > For a production client-side integration, see the [Aptove iOS App](https://github.com/aptove/ios) — a full SwiftUI chat client built on this SDK.
 
 ## What is ACP Swift SDK?
@@ -362,6 +362,7 @@ Run samples from the `swift-sdk` directory.
 - ✅ Tool-call progress, execution plans, permission requests
 - ✅ File-system operations via client callbacks
 - ✅ Terminal operations via client callbacks
+- ✅ Post-initialization hook (`Agent.postInitialize`) for sending notifications after session creation
 
 ### Client runtime
 - ✅ Capability advertising and lifecycle management
@@ -374,12 +375,41 @@ Run samples from the `swift-sdk` directory.
 - ✅ Create session (`session/new`)
 - ✅ Send prompts (`session/prompt`)
 - ✅ Cancel prompt (`session/cancel`)
+- ✅ Cancel request (`$/cancel_request`)
 - ✅ Load session with message history (`session/load`)
+- ✅ Set session mode (`session/set_mode`) ⚠️ unstable
+- ✅ Set session model (`session/set_model`) ⚠️ unstable
 - ✅ Set session config option (`session/set_config_option`) ⚠️ unstable
 - ✅ List sessions (`session/list`) ⚠️ unstable
 - ✅ Fork session (`session/fork`) ⚠️ unstable
 - ✅ Resume session (`session/resume`) ⚠️ unstable
-- ⚠️ Delete session (`session/delete`) — V2 model types only, no runtime helper yet
+- ✅ Close session (`session/close`) ⚠️ unstable
+- ✅ Delete session (`session/delete`) ⚠️ unstable
+- ✅ Archive / unarchive session (`session/archive`, `session/unarchive`) ⚠️ unstable
+- ✅ Session status (`session/status`) ⚠️ unstable
+- ✅ Session options (`session/options`) ⚠️ unstable
+- ✅ Set session title (`session/set_title`) ⚠️ unstable
+
+### Authentication
+- ✅ Authenticate (`authenticate`)
+- ✅ Auth status (`auth/status`) ⚠️ unstable
+- ✅ Auth status update notifications (`auth/status_update`) ⚠️ unstable
+- ✅ Logout (`logout`) ⚠️ unstable
+- ✅ Forward-compatible `AuthMethod` decoding (unknown types preserved as `.unknown`)
+
+### Providers ⚠️ unstable
+- ✅ List providers (`providers/list`)
+- ✅ Set provider (`providers/set`)
+- ✅ Disable provider (`providers/disable`)
+
+### NES (Next Edit Suggestions) ⚠️ unstable
+- ✅ Start NES session (`nes/start`)
+- ✅ Close NES session (`nes/close`)
+- ✅ Suggest (`nes/suggest`)
+
+### MCP Integration ⚠️ unstable
+- ✅ MCP message notifications (`mcp/message`)
+- ✅ MCP message requests (`mcp/message`)
 
 ### Transports
 - ✅ STDIO transport (pipes, file handles)
@@ -459,4 +489,4 @@ Distributed under the Apache License 2.0. See [`LICENSE`](LICENSE) for details.
 
 ---
 
-*This SDK maintains feature parity with the [ACP Kotlin SDK](https://github.com/agentclientprotocol/kotlin-sdk) v0.33.0.*
+*This SDK maintains feature parity with the [ACP Kotlin SDK](https://github.com/agentclientprotocol/kotlin-sdk) v0.35.0.*
