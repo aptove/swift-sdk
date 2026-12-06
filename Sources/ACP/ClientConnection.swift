@@ -598,121 +598,125 @@ public actor ClientConnection {
 
     /// Register request handlers for agent->client requests.
     private func registerRequestHandlers() async {
-        // Register handler for permission requests if client supports session operations
+        await registerPermissionHandlers()
+        await registerFileSystemHandlers()
+        await registerTerminalHandlers()
+        await registerElicitationAndMcpHandlers()
+    }
+
+    private func registerPermissionHandlers() async {
         if let sessionOps = client as? ClientSessionOperations {
             await protocolLayer.onRequest(
                 method: "session/request_permission",
                 requestType: RequestPermissionRequest.self
             ) { request in
-                // Call the client's permission handler
-                let response = try await sessionOps.requestPermissions(
+                try await sessionOps.requestPermissions(
                     toolCall: request.toolCall,
                     permissions: request.options,
                     meta: request._meta
                 )
-
-                return response
             }
         }
+    }
 
-        // Register file system handlers if client supports them (both ACP v1 snake_case and legacy camelCase)
-        if let fsOps = client as? FileSystemOperations {
-            let readHandler: @Sendable (ReadTextFileRequest) async throws -> ReadTextFileResponse = { request in
-                try await fsOps.readTextFile(
-                    path: request.path,
-                    line: request.line,
-                    limit: request.limit,
-                    meta: request._meta
-                )
-            }
-            let writeHandler: @Sendable (WriteTextFileRequest) async throws -> WriteTextFileResponse = { request in
-                try await fsOps.writeTextFile(
-                    path: request.path,
-                    content: request.content,
-                    meta: request._meta
-                )
-            }
-
-            await protocolLayer.onRequest(
-                method: "fs/read_text_file",
-                requestType: ReadTextFileRequest.self,
-                handler: readHandler
+    private func registerFileSystemHandlers() async {
+        guard let fsOps = client as? FileSystemOperations else { return }
+        let readHandler: @Sendable (ReadTextFileRequest) async throws -> ReadTextFileResponse = { request in
+            try await fsOps.readTextFile(
+                path: request.path,
+                line: request.line,
+                limit: request.limit,
+                meta: request._meta
             )
-            await protocolLayer.onRequest(
-                method: "fs/readTextFile",
-                requestType: ReadTextFileRequest.self,
-                handler: readHandler
-            )
-            await protocolLayer.onRequest(
-                method: "fs/write_text_file",
-                requestType: WriteTextFileRequest.self,
-                handler: writeHandler
-            )
-            await protocolLayer.onRequest(
-                method: "fs/writeTextFile",
-                requestType: WriteTextFileRequest.self,
-                handler: writeHandler
+        }
+        let writeHandler: @Sendable (WriteTextFileRequest) async throws -> WriteTextFileResponse = { request in
+            try await fsOps.writeTextFile(
+                path: request.path,
+                content: request.content,
+                meta: request._meta
             )
         }
 
-        // Register terminal handlers if client supports them (both ACP v1 snake_case and legacy camelCase)
-        if let termOps = client as? TerminalOperations {
-            await protocolLayer.onRequest(
-                method: "terminal/create",
-                requestType: CreateTerminalRequest.self
-            ) { request in
-                try await termOps.terminalCreate(request: request)
-            }
-            await protocolLayer.onRequest(
-                method: "terminal/output",
-                requestType: TerminalOutputRequest.self
-            ) { request in
-                try await termOps.terminalOutput(
-                    sessionId: request.sessionId,
-                    terminalId: request.terminalId,
-                    meta: request._meta
-                )
-            }
-            await protocolLayer.onRequest(
-                method: "terminal/release",
-                requestType: ReleaseTerminalRequest.self
-            ) { request in
-                try await termOps.terminalRelease(
-                    sessionId: request.sessionId,
-                    terminalId: request.terminalId,
-                    meta: request._meta
-                )
-            }
-            let waitHandler: @Sendable (WaitForTerminalExitRequest) async throws -> WaitForTerminalExitResponse = { request in
-                try await termOps.terminalWaitForExit(
-                    sessionId: request.sessionId,
-                    terminalId: request.terminalId,
-                    meta: request._meta
-                )
-            }
-            await protocolLayer.onRequest(
-                method: "terminal/wait_for_exit",
-                requestType: WaitForTerminalExitRequest.self,
-                handler: waitHandler
-            )
-            await protocolLayer.onRequest(
-                method: "terminal/waitForExit",
-                requestType: WaitForTerminalExitRequest.self,
-                handler: waitHandler
-            )
-            await protocolLayer.onRequest(
-                method: "terminal/kill",
-                requestType: KillTerminalCommandRequest.self
-            ) { request in
-                try await termOps.terminalKill(
-                    sessionId: request.sessionId,
-                    terminalId: request.terminalId,
-                    meta: request._meta
-                )
-            }
-        }
+        await protocolLayer.onRequest(
+            method: "fs/read_text_file",
+            requestType: ReadTextFileRequest.self,
+            handler: readHandler
+        )
+        await protocolLayer.onRequest(
+            method: "fs/readTextFile",
+            requestType: ReadTextFileRequest.self,
+            handler: readHandler
+        )
+        await protocolLayer.onRequest(
+            method: "fs/write_text_file",
+            requestType: WriteTextFileRequest.self,
+            handler: writeHandler
+        )
+        await protocolLayer.onRequest(
+            method: "fs/writeTextFile",
+            requestType: WriteTextFileRequest.self,
+            handler: writeHandler
+        )
+    }
 
-        // Register elicitation handler if client supports ElicitationOperations
+    private func registerTerminalHandlers() async {
+        guard let termOps = client as? TerminalOperations else { return }
+        await protocolLayer.onRequest(
+            method: "terminal/create",
+            requestType: CreateTerminalRequest.self
+        ) { request in
+            try await termOps.terminalCreate(request: request)
+        }
+        await protocolLayer.onRequest(
+            method: "terminal/output",
+            requestType: TerminalOutputRequest.self
+        ) { request in
+            try await termOps.terminalOutput(
+                sessionId: request.sessionId,
+                terminalId: request.terminalId,
+                meta: request._meta
+            )
+        }
+        await protocolLayer.onRequest(
+            method: "terminal/release",
+            requestType: ReleaseTerminalRequest.self
+        ) { request in
+            try await termOps.terminalRelease(
+                sessionId: request.sessionId,
+                terminalId: request.terminalId,
+                meta: request._meta
+            )
+        }
+        let waitHandler: @Sendable (WaitForTerminalExitRequest) async throws -> WaitForTerminalExitResponse = { request in
+            try await termOps.terminalWaitForExit(
+                sessionId: request.sessionId,
+                terminalId: request.terminalId,
+                meta: request._meta
+            )
+        }
+        await protocolLayer.onRequest(
+            method: "terminal/wait_for_exit",
+            requestType: WaitForTerminalExitRequest.self,
+            handler: waitHandler
+        )
+        await protocolLayer.onRequest(
+            method: "terminal/waitForExit",
+            requestType: WaitForTerminalExitRequest.self,
+            handler: waitHandler
+        )
+        await protocolLayer.onRequest(
+            method: "terminal/kill",
+            requestType: KillTerminalCommandRequest.self
+        ) { request in
+            try await termOps.terminalKill(
+                sessionId: request.sessionId,
+                terminalId: request.terminalId,
+                meta: request._meta
+            )
+        }
+    }
+
+    private func registerElicitationAndMcpHandlers() async {
         if let elicitationOps = client as? ElicitationOperations {
             await protocolLayer.onRequest(
                 method: "elicitation/create",
@@ -722,7 +726,6 @@ public actor ClientConnection {
             }
         }
 
-        // Register MCP-over-ACP handler if client supports McpOperations
         if let mcpOps = client as? McpOperations {
             await protocolLayer.onRequest(
                 method: "mcp/message",

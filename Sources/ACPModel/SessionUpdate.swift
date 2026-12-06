@@ -108,6 +108,7 @@ public enum SessionUpdate: Codable, Sendable, Hashable {
         case sessionUpdate = "sessionUpdate"
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         let typeString = try container.decode(String.self, forKey: .sessionUpdate)
@@ -161,6 +162,7 @@ public enum SessionUpdate: Codable, Sendable, Hashable {
         }
     }
 
+    // swiftlint:disable:next cyclomatic_complexity
     public func encode(to encoder: Encoder) throws {
         switch self {
         case .userMessageChunk(let update):

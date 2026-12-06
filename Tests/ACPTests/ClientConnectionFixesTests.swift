@@ -149,6 +149,7 @@ private final class PipeMockAgent: @unchecked Sendable {
 
 final class ClientConnectionFixesTests: XCTestCase {
 
+    // swiftlint:disable:next function_body_length
     func testClientConnectionConnectPromptSessionScopedUpdatesAndCancelOverPipes() async throws {
         final class RecordingClient: Client, @unchecked Sendable {
             let scopedUpdates = TestSink<(String, SessionUpdate)>()

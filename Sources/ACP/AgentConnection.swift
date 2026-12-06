@@ -116,119 +116,102 @@ public actor AgentConnection {
 
     /// Register request handlers with the protocol layer.
     private func registerRequestHandlers(_ proto: Protocol) async {
+        await registerCoreRequestHandlers(proto)
+        await registerSessionManagementHandlers(proto)
+        await registerNotificationHandlers(proto)
+    }
+
+    private func registerCoreRequestHandlers(_ proto: Protocol) async {
         await proto.onRequest(method: "initialize") { [weak self] request in
             try await self?.handleInitialize(request) ?? .null
         }
-
         await proto.onRequest(method: "session/new") { [weak self] request in
             try await self?.handleNewSession(request) ?? .null
         }
-
         await proto.onRequest(method: "session/load") { [weak self] request in
             try await self?.handleLoadSession(request) ?? .null
         }
-
         await proto.onRequest(method: "session/list") { [weak self] request in
             try await self?.handleListSessions(request) ?? .null
         }
-
         await proto.onRequest(method: "session/fork") { [weak self] request in
             try await self?.handleForkSession(request) ?? .null
         }
-
         await proto.onRequest(method: "session/resume") { [weak self] request in
             try await self?.handleResumeSession(request) ?? .null
         }
-
         await proto.onRequest(method: "session/prompt") { [weak self] request in
             try await self?.handlePrompt(request) ?? .null
         }
-
         await proto.onRequest(method: "session/set_mode") { [weak self] request in
             try await self?.handleSetSessionMode(request) ?? .null
         }
-
         await proto.onRequest(method: "session/set_model") { [weak self] request in
             try await self?.handleSetSessionModel(request) ?? .null
         }
-
         await proto.onRequest(method: "session/set_config_option") { [weak self] request in
             try await self?.handleSetSessionConfigOption(request) ?? .null
         }
-
-        await proto.onRequest(method: "logout") { [weak self] request in
-            try await self?.handleLogout(request) ?? .null
-        }
-
         await proto.onRequest(method: "authenticate") { [weak self] request in
             try await self?.handleAuthenticate(request) ?? .null
         }
-
         await proto.onRequest(method: "auth/status") { [weak self] request in
             try await self?.handleAuthStatus(request) ?? .null
         }
+        await proto.onRequest(method: "logout") { [weak self] request in
+            try await self?.handleLogout(request) ?? .null
+        }
+    }
 
+    private func registerSessionManagementHandlers(_ proto: Protocol) async {
         await proto.onRequest(method: "session/delete") { [weak self] request in
             try await self?.handleDeleteSession(request) ?? .null
         }
-
         await proto.onRequest(method: "session/archive") { [weak self] request in
             try await self?.handleArchiveSession(request) ?? .null
         }
-
         await proto.onRequest(method: "session/unarchive") { [weak self] request in
             try await self?.handleUnarchiveSession(request) ?? .null
         }
-
         await proto.onRequest(method: "session/status") { [weak self] request in
             try await self?.handleSessionStatus(request) ?? .null
         }
-
         await proto.onRequest(method: "session/options") { [weak self] request in
             try await self?.handleSessionOptions(request) ?? .null
         }
-
         await proto.onRequest(method: "session/set_title") { [weak self] request in
             try await self?.handleSetSessionTitle(request) ?? .null
         }
-
         await proto.onRequest(method: "session/close") { [weak self] request in
             try await self?.handleCloseSession(request) ?? .null
         }
-
         await proto.onRequest(method: "providers/list") { [weak self] request in
             try await self?.handleListProviders(request) ?? .null
         }
-
         await proto.onRequest(method: "providers/set") { [weak self] request in
             try await self?.handleSetProvider(request) ?? .null
         }
-
         await proto.onRequest(method: "providers/disable") { [weak self] request in
             try await self?.handleDisableProvider(request) ?? .null
         }
-
         await proto.onRequest(method: "nes/start") { [weak self] request in
             try await self?.handleStartNes(request) ?? .null
         }
-
         await proto.onRequest(method: "nes/close") { [weak self] request in
             try await self?.handleCloseNes(request) ?? .null
         }
-
         await proto.onRequest(method: "nes/suggest") { [weak self] request in
             try await self?.handleSuggestNes(request) ?? .null
         }
+    }
 
-        // Notification handlers (client -> agent)
+    private func registerNotificationHandlers(_ proto: Protocol) async {
         await proto.onNotification(method: "session/cancel") { [weak self] notification in
             await self?.handleCancelNotification(notification)
         }
-
         await proto.onNotification(method: "$/cancel_request") { [weak self] notification in
             await self?.handleCancelRequestNotification(notification)
         }
-
         await proto.onNotification(method: "mcp/message") { [weak self] notification in
             await self?.handleMcpMessageNotification(notification)
         }

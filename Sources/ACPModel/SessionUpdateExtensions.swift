@@ -496,31 +496,36 @@ public enum CursorAnchor: Codable, Sendable, Hashable {
     }
 
     public func encode(to encoder: Encoder) throws {
-        var container = encoder.container(keyedBy: CodingKeys.self)
         switch self {
         case .userMessage(let anchor):
+            var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode("user_message", forKey: .type)
             try anchor.encode(to: encoder)
         case .agentMessage(let anchor):
+            var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode("agent_message", forKey: .type)
             try anchor.encode(to: encoder)
         case .agentThought(let anchor):
+            var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode("agent_thought", forKey: .type)
             try anchor.encode(to: encoder)
         case .sessionMessage(let anchor):
+            var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode("session_message", forKey: .type)
             try anchor.encode(to: encoder)
         case .toolCall(let anchor):
+            var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode("tool_call", forKey: .type)
             try anchor.encode(to: encoder)
         case .compaction(let anchor):
+            var container = encoder.container(keyedBy: CodingKeys.self)
             try container.encode("compaction", forKey: .type)
             try anchor.encode(to: encoder)
         case .other(let typeStr, let raw):
             if let raw {
-                var single = encoder.singleValueContainer()
-                try single.encode(raw)
+                try raw.encode(to: encoder)
             } else {
+                var container = encoder.container(keyedBy: CodingKeys.self)
                 try container.encode(typeStr, forKey: .type)
             }
         }

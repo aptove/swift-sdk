@@ -526,6 +526,7 @@ internal final class V1ParityModelTests: XCTestCase {
         XCTAssertEqual(decodedNotif, updateNotif)
     }
 
+    // swiftlint:disable:next function_body_length
     func testClientAndAgentCapabilitiesFullParity() throws {
         let clientCaps = ClientCapabilities(
             fs: FileSystemCapability(readTextFile: true, writeTextFile: true),

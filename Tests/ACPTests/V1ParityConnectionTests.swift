@@ -62,6 +62,7 @@ internal final class V1ParityConnectionTests: XCTestCase {
             NewSessionResponse(sessionId: "sess-parity-1")
         }
 
+        // swiftlint:disable:next function_body_length
         func handlePrompt(request: PromptRequest, context: AgentContext) async throws -> PromptResponse {
             // 1. Stream new v1 & v1-unstable session updates
             try await context.notify(notification: .subagentUpdate(SubagentUpdate(
@@ -271,6 +272,7 @@ internal final class V1ParityConnectionTests: XCTestCase {
         }
     }
 
+    // swiftlint:disable:next function_body_length
     func testFullV1AndUnstableBidirectionalRoundTrip() async throws {
         let clientToAgent = Pipe()
         let agentToClient = Pipe()
