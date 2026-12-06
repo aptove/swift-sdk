@@ -67,19 +67,19 @@ public struct MetaField: Codable, Sendable, Hashable {
     }
 
     public init(from decoder: Decoder) throws {
-        let container = try decoder.container(keyedBy: CodingKeys.self)
-        progressToken = try container.decodeIfPresent(String.self, forKey: .progressToken)
-
-        // Decode additional data from remaining keys
-        let allKeys = container.allKeys
+        let container = try decoder.container(keyedBy: DynamicCodingKey.self)
+        var progressToken: String?
         var additionalData: [String: JsonValue] = [:]
 
-        for key in allKeys where key != .progressToken {
-            if let value = try? decoder.singleValueContainer().decode(JsonValue.self) {
-                additionalData[key.stringValue] = value
+        for key in container.allKeys {
+            if key.stringValue == "progressToken" {
+                progressToken = try container.decodeIfPresent(String.self, forKey: key)
+            } else {
+                additionalData[key.stringValue] = try container.decode(JsonValue.self, forKey: key)
             }
         }
 
+        self.progressToken = progressToken
         self.additionalData = additionalData
     }
 
@@ -88,10 +88,12 @@ public struct MetaField: Codable, Sendable, Hashable {
         try container.encodeIfPresent(progressToken, forKey: .progressToken)
 
         // Encode additional data
-        for (key, value) in additionalData {
-            let dynamicKey = DynamicCodingKey(stringValue: key)
+        if !additionalData.isEmpty {
             var nestedContainer = encoder.container(keyedBy: DynamicCodingKey.self)
-            try nestedContainer.encode(value, forKey: dynamicKey)
+            for (key, value) in additionalData {
+                let dynamicKey = DynamicCodingKey(stringValue: key)
+                try nestedContainer.encode(value, forKey: dynamicKey)
+            }
         }
     }
 }

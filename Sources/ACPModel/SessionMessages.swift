@@ -1,5 +1,61 @@
 import Foundation
 
+// MARK: - System Prompt
+
+/// Mode describing how a client-provided system prompt is applied to a session.
+public struct SystemPromptMode: Codable, Sendable, Hashable, RawRepresentable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let append = SystemPromptMode(rawValue: "append")
+    public static let override = SystemPromptMode(rawValue: "override")
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+extension SystemPromptMode: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        self.rawValue = value
+    }
+}
+
+extension SystemPromptMode: CustomStringConvertible {
+    public var description: String { rawValue }
+}
+
+/// Client-provided system prompt configuration for a session.
+public struct SystemPrompt: Codable, Sendable, Hashable {
+    /// How to apply the system prompt (`append` or `override`)
+    public let mode: SystemPromptMode
+
+    /// Content blocks forming the system prompt
+    public let content: [ContentBlock]
+
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        mode: SystemPromptMode,
+        content: [ContentBlock],
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.mode = mode
+        self.content = content
+        self._meta = _meta
+    }
+}
+
 // MARK: - Session Creation
 
 /// Request to create a new session.
@@ -15,6 +71,12 @@ public struct NewSessionRequest: AcpRequest, Codable, Sendable, Hashable {
     /// Additional directories to include in the session context
     public let additionalDirectories: [String]?
 
+    /// Optional system prompt configuration (requires `sessionCapabilities.systemPrompt`)
+    public let systemPrompt: SystemPrompt?
+
+    /// **UNSTABLE** - Optional initial session configuration option values
+    public let configOptions: [InitialSessionConfigOption]?
+
     /// Optional metadata
     public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
@@ -23,11 +85,15 @@ public struct NewSessionRequest: AcpRequest, Codable, Sendable, Hashable {
         cwd: String,
         mcpServers: [McpServer],
         additionalDirectories: [String]? = nil,
+        systemPrompt: SystemPrompt? = nil,
+        configOptions: [InitialSessionConfigOption]? = nil,
         _meta: MetaField? = nil // swiftlint:disable:this identifier_name
     ) {
         self.cwd = cwd
         self.mcpServers = mcpServers
         self.additionalDirectories = additionalDirectories
+        self.systemPrompt = systemPrompt
+        self.configOptions = configOptions
         self._meta = _meta
     }
 }
@@ -87,6 +153,12 @@ public struct LoadSessionRequest: AcpRequest, Codable, Sendable, Hashable {
     /// Additional directories to include in the session context
     public let additionalDirectories: [String]?
 
+    /// Optional system prompt configuration
+    public let systemPrompt: SystemPrompt?
+
+    /// **UNSTABLE** - Optional initial session configuration option values
+    public let configOptions: [InitialSessionConfigOption]?
+
     /// Optional metadata
     public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
@@ -96,12 +168,16 @@ public struct LoadSessionRequest: AcpRequest, Codable, Sendable, Hashable {
         cwd: String,
         mcpServers: [McpServer],
         additionalDirectories: [String]? = nil,
+        systemPrompt: SystemPrompt? = nil,
+        configOptions: [InitialSessionConfigOption]? = nil,
         _meta: MetaField? = nil // swiftlint:disable:this identifier_name
     ) {
         self.sessionId = sessionId
         self.cwd = cwd
         self.mcpServers = mcpServers
         self.additionalDirectories = additionalDirectories
+        self.systemPrompt = systemPrompt
+        self.configOptions = configOptions
         self._meta = _meta
     }
 }

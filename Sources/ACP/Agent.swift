@@ -47,6 +47,9 @@ public protocol Agent: Sendable {
     /// Optional implementation information for this agent.
     var info: Implementation? { get }
 
+    /// Optional authentication methods advertised during initialization.
+    var authMethods: [AuthMethod]? { get }
+
     /// Create a new session.
     ///
     /// - Parameter request: Session creation parameters
@@ -167,6 +170,39 @@ public protocol Agent: Sendable {
     /// - Throws: Error if the request fails
     func closeSession(request: CloseSessionRequest) async throws -> CloseSessionResponse
 
+    /// Authenticate with the agent (`authenticate`).
+    func authenticate(request: AuthenticateRequest) async throws -> AuthenticateResponse
+
+    /// **UNSTABLE** - Query authentication status (`auth/status`).
+    func authStatus(request: AuthStatusRequest) async throws -> AuthStatusResponse
+
+    /// Delete a session from history (`session/delete`).
+    func deleteSession(request: DeleteSessionRequest) async throws -> DeleteSessionResponse
+
+    /// **UNSTABLE** - Archive a session (`session/archive`).
+    func archiveSession(request: ArchiveSessionRequest) async throws -> ArchiveSessionResponse
+
+    /// **UNSTABLE** - Unarchive a session (`session/unarchive`).
+    func unarchiveSession(request: UnarchiveSessionRequest) async throws -> UnarchiveSessionResponse
+
+    /// **UNSTABLE** - Query session lifecycle status (`session/status`).
+    func sessionStatus(request: SessionStatusRequest) async throws -> SessionStatusResponse
+
+    /// **UNSTABLE** - Query available session modes and config options (`session/options`).
+    func sessionOptions(request: SessionOptionsRequest) async throws -> SessionOptionsResponse
+
+    /// **UNSTABLE** - Set a session's display title (`session/set_title`).
+    func setSessionTitle(request: SetSessionTitleRequest) async throws -> SetSessionTitleResponse
+
+    /// Handle a `session/cancel` notification from the client.
+    func handleCancel(notification: CancelNotification) async
+
+    /// Handle a `$/cancel_request` notification from the client.
+    func handleCancelRequest(notification: CancelRequestNotification) async
+
+    /// **UNSTABLE** - Handle an incoming `mcp/message` notification from the client.
+    func handleMcpMessageNotification(_ notification: MessageMcpNotification) async
+
     /// **UNSTABLE** - List configurable LLM providers.
     ///
     /// Default implementation throws not implemented error.
@@ -231,6 +267,9 @@ public extension Agent {
     /// Default info is nil.
     var info: Implementation? { nil }
 
+    /// Default authMethods is nil.
+    var authMethods: [AuthMethod]? { nil }
+
     /// Default load session implementation throws not implemented error.
     func loadSession(request: LoadSessionRequest) async throws -> LoadSessionResponse {
         throw AgentError.notImplemented(method: "loadSession")
@@ -287,6 +326,55 @@ public extension Agent {
     func closeSession(request: CloseSessionRequest) async throws -> CloseSessionResponse {
         throw AgentError.notImplemented(method: "closeSession")
     }
+
+    /// Default authenticate implementation throws not implemented error.
+    func authenticate(request: AuthenticateRequest) async throws -> AuthenticateResponse {
+        throw AgentError.notImplemented(method: "authenticate")
+    }
+
+    /// Default auth status implementation throws not implemented error.
+    func authStatus(request: AuthStatusRequest) async throws -> AuthStatusResponse {
+        throw AgentError.notImplemented(method: "auth/status")
+    }
+
+    /// Default delete session implementation throws not implemented error.
+    func deleteSession(request: DeleteSessionRequest) async throws -> DeleteSessionResponse {
+        throw AgentError.notImplemented(method: "session/delete")
+    }
+
+    /// Default archive session implementation throws not implemented error.
+    func archiveSession(request: ArchiveSessionRequest) async throws -> ArchiveSessionResponse {
+        throw AgentError.notImplemented(method: "session/archive")
+    }
+
+    /// Default unarchive session implementation throws not implemented error.
+    func unarchiveSession(request: UnarchiveSessionRequest) async throws -> UnarchiveSessionResponse {
+        throw AgentError.notImplemented(method: "session/unarchive")
+    }
+
+    /// Default session status implementation throws not implemented error.
+    func sessionStatus(request: SessionStatusRequest) async throws -> SessionStatusResponse {
+        throw AgentError.notImplemented(method: "session/status")
+    }
+
+    /// Default session options implementation throws not implemented error.
+    func sessionOptions(request: SessionOptionsRequest) async throws -> SessionOptionsResponse {
+        throw AgentError.notImplemented(method: "session/options")
+    }
+
+    /// Default set session title implementation throws not implemented error.
+    func setSessionTitle(request: SetSessionTitleRequest) async throws -> SetSessionTitleResponse {
+        throw AgentError.notImplemented(method: "session/set_title")
+    }
+
+    /// Default cancel notification handler does nothing.
+    func handleCancel(notification: CancelNotification) async {}
+
+    /// Default cancel request notification handler does nothing.
+    func handleCancelRequest(notification: CancelRequestNotification) async {}
+
+    /// Default MCP message notification handler does nothing.
+    func handleMcpMessageNotification(_ notification: MessageMcpNotification) async {}
 
     /// Default list providers implementation throws not implemented error.
     func listProviders(request: ListProvidersRequest) async throws -> ListProvidersResponse {

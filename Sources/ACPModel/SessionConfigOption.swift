@@ -15,6 +15,8 @@ public struct SessionConfigOptionCategory: Codable, Sendable, Hashable, RawRepre
 
     public static let mode = SessionConfigOptionCategory(rawValue: "mode")
     public static let model = SessionConfigOptionCategory(rawValue: "model")
+    public static let modelConfig = SessionConfigOptionCategory(rawValue: "model_config")
+    public static let speed = SessionConfigOptionCategory(rawValue: "speed")
     public static let thoughtLevel = SessionConfigOptionCategory(rawValue: "thought_level")
 
     public init(from decoder: Decoder) throws {
@@ -360,6 +362,80 @@ extension SessionConfigOption: Codable {
         case .boolean(let data):
             try container.encode("boolean", forKey: .type)
             try data.encode(to: encoder)
+        }
+    }
+}
+
+// MARK: - Initial Session Config Option
+
+/// **UNSTABLE** - Initial configuration option value passed when creating, loading, resuming, or forking a session.
+///
+/// Uses the same wire encoding as `SetSessionConfigOptionRequest`:
+/// - Boolean: `{"configId": "...", "type": "boolean", "value": true}`
+/// - Value ID (select): `{"configId": "...", "value": "code"}`
+public struct InitialSessionConfigOption: Sendable, Hashable {
+    /// The configuration option identifier
+    public let configId: SessionConfigId
+
+    /// The initial value to set
+    public let value: SessionConfigOptionValue
+
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        configId: SessionConfigId,
+        value: SessionConfigOptionValue,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.configId = configId
+        self.value = value
+        self._meta = _meta
+    }
+}
+
+extension InitialSessionConfigOption: Codable {
+    private enum CodingKeys: String, CodingKey {
+        case configId, type, value, _meta
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        configId = try container.decode(SessionConfigId.self, forKey: .configId)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
+
+        let typeString = try container.decodeIfPresent(String.self, forKey: .type)
+        switch typeString {
+        case "boolean":
+            let boolVal = try container.decode(Bool.self, forKey: .value)
+            value = .bool(boolVal)
+        case nil:
+            if let boolVal = try? container.decode(Bool.self, forKey: .value) {
+                value = .bool(boolVal)
+            } else if let strVal = try? container.decode(String.self, forKey: .value) {
+                value = .string(strVal)
+            } else {
+                let raw = try container.decode(JsonValue.self, forKey: .value)
+                value = .unknown(raw)
+            }
+        default:
+            let raw = try container.decode(JsonValue.self, forKey: .value)
+            value = .unknown(raw)
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(configId, forKey: .configId)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
+        switch value {
+        case .bool(let boolVal):
+            try container.encode("boolean", forKey: .type)
+            try container.encode(boolVal, forKey: .value)
+        case .string(let strVal):
+            try container.encode(strVal, forKey: .value)
+        case .unknown(let raw):
+            try container.encode(raw, forKey: .value)
         }
     }
 }

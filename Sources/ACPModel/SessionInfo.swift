@@ -32,24 +32,20 @@ public struct SessionInfo: Codable, Sendable, Hashable {
     /// Additional directories included in the session context.
     public let additionalDirectories: [String]?
 
+    /// **UNSTABLE** - Whether this session is archived.
+    public let archived: Bool?
+
     /// Optional metadata for protocol extensibility.
     public let _meta: JsonValue? // swiftlint:disable:this identifier_name
 
     /// Creates a new session info.
-    ///
-    /// - Parameters:
-    ///   - sessionId: Unique identifier for this session
-    ///   - cwd: The working directory for this session
-    ///   - title: Optional human-readable title
-    ///   - updatedAt: Optional ISO 8601 timestamp of last update
-    ///   - additionalDirectories: Optional additional directories
-    ///   - _meta: Optional metadata for protocol extensibility
     public init(
         sessionId: SessionId,
         cwd: String,
         title: String? = nil,
         updatedAt: String? = nil,
         additionalDirectories: [String]? = nil,
+        archived: Bool? = nil,
         _meta: JsonValue? = nil // swiftlint:disable:this identifier_name
     ) {
         self.sessionId = sessionId
@@ -57,6 +53,7 @@ public struct SessionInfo: Codable, Sendable, Hashable {
         self.title = title
         self.updatedAt = updatedAt
         self.additionalDirectories = additionalDirectories
+        self.archived = archived
         self._meta = _meta
     }
 }

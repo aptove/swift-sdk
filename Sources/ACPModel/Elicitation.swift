@@ -225,42 +225,71 @@ public struct BooleanPropertySchema: Codable, Sendable, Hashable {
 /// Items definition for untitled multi-select enum properties.
 public struct UntitledMultiSelectItems: Codable, Sendable, Hashable {
     public let values: [String]
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
-    public init(values: [String]) {
+    public init(
+        values: [String],
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
         self.values = values
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
+        case type
         case values = "enum"
+        case _meta // swiftlint:disable:this identifier_name
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.values = try container.decode([String].self, forKey: .values)
+        self._meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("string", forKey: .type)
+        try container.encode(values, forKey: .values)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 
 /// Items definition for titled multi-select enum properties.
 public struct TitledMultiSelectItems: Codable, Sendable, Hashable {
     public let options: [EnumOption]
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
-    public init(options: [EnumOption]) {
+    public init(
+        options: [EnumOption],
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
         self.options = options
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
         case options = "anyOf"
+        case _meta // swiftlint:disable:this identifier_name
     }
 }
 
 /// Items for a multi-select (array) property schema.
 ///
-/// Discriminated by field presence: `anyOf` → Titled, `enum` → Untitled.
+/// Discriminated by field presence: `anyOf` → Titled, `enum` → Untitled, otherwise unknown.
 public enum MultiSelectItems: Codable, Sendable, Hashable {
     case untitled(UntitledMultiSelectItems)
     case titled(TitledMultiSelectItems)
+    case unknown(JsonValue)
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: DynamicKey.self)
         if container.allKeys.contains(where: { $0.stringValue == "anyOf" }) {
             self = .titled(try TitledMultiSelectItems(from: decoder))
-        } else {
+        } else if container.allKeys.contains(where: { $0.stringValue == "enum" }) {
             self = .untitled(try UntitledMultiSelectItems(from: decoder))
+        } else {
+            self = .unknown(try decoder.singleValueContainer().decode(JsonValue.self))
         }
     }
 
@@ -268,6 +297,9 @@ public enum MultiSelectItems: Codable, Sendable, Hashable {
         switch self {
         case .untitled(let items): try items.encode(to: encoder)
         case .titled(let items): try items.encode(to: encoder)
+        case .unknown(let value):
+            var container = encoder.singleValueContainer()
+            try container.encode(value)
         }
     }
 
@@ -381,21 +413,24 @@ public struct ElicitationSchema: Codable, Sendable, Hashable {
     public let properties: [String: ElicitationPropertySchema]
     public let required: [String]?
     public let description: String?
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
 
     public init(
         title: String? = nil,
         properties: [String: ElicitationPropertySchema] = [:],
         required: [String]? = nil,
-        description: String? = nil
+        description: String? = nil,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
     ) {
         self.title = title
         self.properties = properties
         self.required = required
         self.description = description
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
-        case title, properties, required, description
+        case title, properties, required, description, _meta
         case type // consumed but not stored
     }
 
@@ -405,6 +440,7 @@ public struct ElicitationSchema: Codable, Sendable, Hashable {
         self.properties = try container.decodeIfPresent([String: ElicitationPropertySchema].self, forKey: .properties) ?? [:]
         self.required = try container.decodeIfPresent([String].self, forKey: .required)
         self.description = try container.decodeIfPresent(String.self, forKey: .description)
+        self._meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -414,6 +450,7 @@ public struct ElicitationSchema: Codable, Sendable, Hashable {
         try container.encode(properties, forKey: .properties)
         try container.encodeIfPresent(required, forKey: .required)
         try container.encodeIfPresent(description, forKey: .description)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 
@@ -642,11 +679,12 @@ public enum ElicitationContentValue: Codable, Sendable, Hashable {
 
 // MARK: - ElicitationAction
 
-/// **UNSTABLE** - The user's action in response to an elicitation.
+/// The user's action in response to an elicitation.
 public enum ElicitationAction: Codable, Sendable, Hashable {
     case accept(content: [String: ElicitationContentValue]?)
     case decline
     case cancel
+    case other(String)
 
     private enum CodingKeys: String, CodingKey {
         case action, content
@@ -664,8 +702,7 @@ public enum ElicitationAction: Codable, Sendable, Hashable {
         case "cancel":
             self = .cancel
         default:
-            throw DecodingError.dataCorruptedError(forKey: .action, in: container,
-                debugDescription: "Unknown elicitation action: \(action)")
+            self = .other(action)
         }
     }
 
@@ -679,6 +716,8 @@ public enum ElicitationAction: Codable, Sendable, Hashable {
             try container.encode("decline", forKey: .action)
         case .cancel:
             try container.encode("cancel", forKey: .action)
+        case .other(let action):
+            try container.encode(action, forKey: .action)
         }
     }
 }

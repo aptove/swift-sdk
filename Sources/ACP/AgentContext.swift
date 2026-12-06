@@ -178,11 +178,28 @@ public protocol AgentContext: Sendable {
     /// - Parameter notification: The completion notification
     /// - Throws: Error if sending fails
     func completeElicitation(_ notification: CompleteElicitationNotification) async throws
+
+    // MARK: - MCP-over-ACP & Auth Status Operations
+
+    /// **UNSTABLE** - Send an `mcp/message` request to a client-provided ACP MCP server.
+    func sendMcpMessage(_ request: MessageMcpRequest) async throws -> MessageMcpResponse
+
+    /// **UNSTABLE** - Send an `auth/status_update` notification to the client.
+    func sendAuthStatusUpdate(_ notification: AuthStatusUpdateNotification) async throws
 }
 
 // MARK: - Convenience Extensions
 
 public extension AgentContext {
+    /// Default implementation for `sendMcpMessage` throws operationFailed if not implemented by a custom context.
+    func sendMcpMessage(_ request: MessageMcpRequest) async throws -> MessageMcpResponse {
+        throw AgentContextError.operationFailed("sendMcpMessage is not implemented by this AgentContext")
+    }
+
+    /// Default implementation for `sendAuthStatusUpdate` throws operationFailed if not implemented by a custom context.
+    func sendAuthStatusUpdate(_ notification: AuthStatusUpdateNotification) async throws {
+        throw AgentContextError.operationFailed("sendAuthStatusUpdate is not implemented by this AgentContext")
+    }
     /// Read a text file with default parameters.
     func readTextFile(path: String) async throws -> ReadTextFileResponse {
         try await readTextFile(path: path, line: nil, limit: nil, meta: nil)

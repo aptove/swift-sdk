@@ -75,6 +75,9 @@ public enum ToolCallContent: Codable, Sendable, Hashable {
     /// Terminal output reference
     case terminal(TerminalContent)
 
+    /// Reference to a child/related session (e.g. subagent)
+    case session(SessionReference)
+
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {
@@ -85,6 +88,7 @@ public enum ToolCallContent: Codable, Sendable, Hashable {
         case content = "content"
         case diff = "diff"
         case terminal = "terminal"
+        case session = "session"
     }
 
     public init(from decoder: Decoder) throws {
@@ -98,6 +102,8 @@ public enum ToolCallContent: Codable, Sendable, Hashable {
             self = .diff(try DiffContent(from: decoder))
         case .terminal:
             self = .terminal(try TerminalContent(from: decoder))
+        case .session:
+            self = .session(try SessionReference(from: decoder))
         }
     }
 
@@ -109,6 +115,8 @@ public enum ToolCallContent: Codable, Sendable, Hashable {
             try diff.encode(to: encoder)
         case .terminal(let terminal):
             try terminal.encode(to: encoder)
+        case .session(let session):
+            try session.encode(to: encoder)
         }
     }
 }
@@ -118,25 +126,71 @@ public struct ContentContent: Codable, Sendable, Hashable {
     /// The content block
     public let content: ContentBlock
 
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
     /// Creates content content.
-    public init(content: ContentBlock) {
+    public init(
+        content: ContentBlock,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
         self.content = content
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
         case type = "type"
         case content = "content"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         content = try container.decode(ContentBlock.self, forKey: .content)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode("content", forKey: .type)
         try container.encode(content, forKey: .content)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
+    }
+}
+
+/// Reference to another session produced or spawned by a tool call (e.g., a subagent session).
+public struct SessionReference: Codable, Sendable, Hashable {
+    /// The referenced session identifier
+    public let sessionId: SessionId
+
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        sessionId: SessionId,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.sessionId = sessionId
+        self._meta = _meta
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type = "type"
+        case sessionId = "sessionId"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        sessionId = try container.decode(SessionId.self, forKey: .sessionId)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("session", forKey: .type)
+        try container.encode(sessionId, forKey: .sessionId)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 

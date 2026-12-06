@@ -67,6 +67,17 @@ public struct CreateTerminalRequest: AcpRequest, AcpWithSessionId, Codable, Send
         case outputByteLimit = "outputByteLimit"
         case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.sessionId = try container.decode(SessionId.self, forKey: .sessionId)
+        self.command = try container.decode(String.self, forKey: .command)
+        self.args = try container.decodeIfPresent([String].self, forKey: .args) ?? []
+        self.cwd = try container.decodeIfPresent(String.self, forKey: .cwd)
+        self.env = try container.decodeIfPresent([EnvVariable].self, forKey: .env) ?? []
+        self.outputByteLimit = try container.decodeIfPresent(UInt64.self, forKey: .outputByteLimit)
+        self._meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
+    }
 }
 
 /// Response from creating a terminal session.

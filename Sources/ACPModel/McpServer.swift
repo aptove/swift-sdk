@@ -46,6 +46,39 @@ public struct HttpHeader: Codable, Sendable, Hashable {
     }
 }
 
+/// **UNSTABLE** - Unique identifier for an MCP server using the ACP transport.
+public struct McpServerAcpId: Hashable, Codable, Sendable {
+    public let value: String
+
+    public init(value: String) {
+        self.value = value
+    }
+
+    public init(_ value: String) {
+        self.value = value
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.value = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(value)
+    }
+}
+
+extension McpServerAcpId: CustomStringConvertible {
+    public var description: String { value }
+}
+
+extension McpServerAcpId: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        self.value = value
+    }
+}
+
 /// Configuration for connecting to an MCP (Model Context Protocol) server.
 ///
 /// MCP servers provide tools and context that the agent can use when
@@ -62,6 +95,9 @@ public enum McpServer: Codable, Sendable, Hashable {
     /// SSE transport configuration (requires mcp_capabilities.sse)
     case sse(SseMcpServer)
 
+    /// **UNSTABLE** - ACP transport configuration (MCP-over-ACP, requires mcp_capabilities.acp)
+    case acp(AcpMcpServer)
+
     // MARK: - Codable
 
     private enum CodingKeys: String, CodingKey {
@@ -69,23 +105,25 @@ public enum McpServer: Codable, Sendable, Hashable {
         case name = "name"
     }
 
-    private enum ServerType: String, Codable {
-        case stdio = "stdio"
-        case http = "http"
-        case sse = "sse"
-    }
-
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        let type = try container.decode(ServerType.self, forKey: .type)
+        let typeString = try container.decodeIfPresent(String.self, forKey: .type)
 
-        switch type {
-        case .stdio:
+        switch typeString {
+        case nil, "stdio":
             self = .stdio(try StdioMcpServer(from: decoder))
-        case .http:
+        case "http":
             self = .http(try HttpMcpServer(from: decoder))
-        case .sse:
+        case "sse":
             self = .sse(try SseMcpServer(from: decoder))
+        case "acp":
+            self = .acp(try AcpMcpServer(from: decoder))
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .type,
+                in: container,
+                debugDescription: "Unknown McpServer type: \(typeString ?? "nil")"
+            )
         }
     }
 
@@ -96,6 +134,8 @@ public enum McpServer: Codable, Sendable, Hashable {
         case .http(let server):
             try server.encode(to: encoder)
         case .sse(let server):
+            try server.encode(to: encoder)
+        case .acp(let server):
             try server.encode(to: encoder)
         }
     }
@@ -115,42 +155,48 @@ public struct StdioMcpServer: Codable, Sendable, Hashable {
     /// Environment variables
     public let env: [EnvVariable]
 
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
     /// Creates stdio MCP server configuration.
     public init(
         name: String,
         command: String,
         args: [String],
-        env: [EnvVariable]
+        env: [EnvVariable],
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
     ) {
         self.name = name
         self.command = command
         self.args = args
         self.env = env
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
-        case type = "type"
         case name = "name"
         case command = "command"
         case args = "args"
         case env = "env"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         name = try container.decode(String.self, forKey: .name)
         command = try container.decode(String.self, forKey: .command)
-        args = try container.decode([String].self, forKey: .args)
-        env = try container.decode([EnvVariable].self, forKey: .env)
+        args = try container.decodeIfPresent([String].self, forKey: .args) ?? []
+        env = try container.decodeIfPresent([EnvVariable].self, forKey: .env) ?? []
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode("stdio", forKey: .type)
         try container.encode(name, forKey: .name)
         try container.encode(command, forKey: .command)
         try container.encode(args, forKey: .args)
         try container.encode(env, forKey: .env)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 
@@ -165,15 +211,20 @@ public struct HttpMcpServer: Codable, Sendable, Hashable {
     /// HTTP headers
     public let headers: [HttpHeader]
 
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
     /// Creates HTTP MCP server configuration.
     public init(
         name: String,
         url: String,
-        headers: [HttpHeader]
+        headers: [HttpHeader],
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
     ) {
         self.name = name
         self.url = url
         self.headers = headers
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -181,6 +232,7 @@ public struct HttpMcpServer: Codable, Sendable, Hashable {
         case name = "name"
         case url = "url"
         case headers = "headers"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
 
     public init(from decoder: Decoder) throws {
@@ -188,6 +240,7 @@ public struct HttpMcpServer: Codable, Sendable, Hashable {
         name = try container.decode(String.self, forKey: .name)
         url = try container.decode(String.self, forKey: .url)
         headers = try container.decode([HttpHeader].self, forKey: .headers)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -196,6 +249,7 @@ public struct HttpMcpServer: Codable, Sendable, Hashable {
         try container.encode(name, forKey: .name)
         try container.encode(url, forKey: .url)
         try container.encode(headers, forKey: .headers)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
 
@@ -210,15 +264,20 @@ public struct SseMcpServer: Codable, Sendable, Hashable {
     /// HTTP headers
     public let headers: [HttpHeader]
 
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
     /// Creates SSE MCP server configuration.
     public init(
         name: String,
         url: String,
-        headers: [HttpHeader]
+        headers: [HttpHeader],
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
     ) {
         self.name = name
         self.url = url
         self.headers = headers
+        self._meta = _meta
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -226,6 +285,7 @@ public struct SseMcpServer: Codable, Sendable, Hashable {
         case name = "name"
         case url = "url"
         case headers = "headers"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
     }
 
     public init(from decoder: Decoder) throws {
@@ -233,6 +293,7 @@ public struct SseMcpServer: Codable, Sendable, Hashable {
         name = try container.decode(String.self, forKey: .name)
         url = try container.decode(String.self, forKey: .url)
         headers = try container.decode([HttpHeader].self, forKey: .headers)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
     }
 
     public func encode(to encoder: Encoder) throws {
@@ -241,8 +302,59 @@ public struct SseMcpServer: Codable, Sendable, Hashable {
         try container.encode(name, forKey: .name)
         try container.encode(url, forKey: .url)
         try container.encode(headers, forKey: .headers)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
     }
 }
+
+/// **UNSTABLE** - ACP transport configuration for MCP servers (MCP-over-ACP).
+///
+/// The MCP server is provided by an ACP component and communicates over the ACP channel
+/// using `mcp/message`.
+public struct AcpMcpServer: Codable, Sendable, Hashable {
+    /// Server name
+    public let name: String
+
+    /// Unique opaque server identifier used to route `mcp/message` calls
+    public let serverId: McpServerAcpId
+
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        name: String,
+        serverId: McpServerAcpId,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.name = name
+        self.serverId = serverId
+        self._meta = _meta
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case type = "type"
+        case name = "name"
+        case serverId = "serverId"
+        case _meta = "_meta" // swiftlint:disable:this identifier_name
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        name = try container.decode(String.self, forKey: .name)
+        serverId = try container.decode(McpServerAcpId.self, forKey: .serverId)
+        _meta = try container.decodeIfPresent(MetaField.self, forKey: ._meta)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode("acp", forKey: .type)
+        try container.encode(name, forKey: .name)
+        try container.encode(serverId, forKey: .serverId)
+        try container.encodeIfPresent(_meta, forKey: ._meta)
+    }
+}
+
+/// Schema-aligned typealias for ``AcpMcpServer``.
+public typealias McpServerAcp = AcpMcpServer
 
 /// A mode the agent can operate in.
 ///

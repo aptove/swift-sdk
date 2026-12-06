@@ -1,18 +1,78 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2025 Anthropic, PBC
 
+// MARK: - Session Archive Filter & Session Status
+
+/// **UNSTABLE** - Filter controlling whether archived sessions are returned by `session/list`.
+public struct SessionArchiveFilter: Codable, Sendable, Hashable, RawRepresentable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let exclude = SessionArchiveFilter(rawValue: "exclude")
+    public static let include = SessionArchiveFilter(rawValue: "include")
+    public static let only = SessionArchiveFilter(rawValue: "only")
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+extension SessionArchiveFilter: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        self.rawValue = value
+    }
+}
+
+extension SessionArchiveFilter: CustomStringConvertible {
+    public var description: String { rawValue }
+}
+
+/// **UNSTABLE** - Lifecycle status of a session returned by `session/status`.
+public struct SessionStatus: Codable, Sendable, Hashable, RawRepresentable {
+    public let rawValue: String
+
+    public init(rawValue: String) {
+        self.rawValue = rawValue
+    }
+
+    public static let open = SessionStatus(rawValue: "open")
+    public static let saved = SessionStatus(rawValue: "saved")
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.singleValueContainer()
+        self.rawValue = try container.decode(String.self)
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.singleValueContainer()
+        try container.encode(rawValue)
+    }
+}
+
+extension SessionStatus: ExpressibleByStringLiteral {
+    public init(stringLiteral value: String) {
+        self.rawValue = value
+    }
+}
+
+extension SessionStatus: CustomStringConvertible {
+    public var description: String { rawValue }
+}
+
 // MARK: - List Sessions
 
 /// Request parameters for listing existing sessions.
 ///
 /// Only available if the Agent supports the `session.list` capability.
-///
-/// - Note: This is an **UNSTABLE** API that may change without notice.
-///
-/// ## Example
-/// ```swift
-/// let request = ListSessionsRequest(cwd: "/home/user/project")
-/// ```
 @available(*, message: "Unstable API - may change without notice")
 public struct ListSessionsRequest: Codable, Sendable, Hashable {
     /// Opaque cursor token from a previous response's nextCursor field.
@@ -24,25 +84,24 @@ public struct ListSessionsRequest: Codable, Sendable, Hashable {
     /// Optional filter to list sessions containing specific additional directories.
     public let additionalDirectories: [String]?
 
+    /// **UNSTABLE** - Optional filter for archived sessions (`exclude`, `include`, `only`).
+    public let archived: SessionArchiveFilter?
+
     /// Optional metadata for protocol extensibility.
     public let _meta: JsonValue? // swiftlint:disable:this identifier_name
 
     /// Creates a list sessions request.
-    ///
-    /// - Parameters:
-    ///   - cursor: Optional pagination cursor from previous response
-    ///   - cwd: Optional filter by working directory
-    ///   - additionalDirectories: Optional filter by additional directories
-    ///   - _meta: Optional metadata for protocol extensibility
     public init(
         cursor: Cursor? = nil,
         cwd: String? = nil,
         additionalDirectories: [String]? = nil,
+        archived: SessionArchiveFilter? = nil,
         _meta: JsonValue? = nil // swiftlint:disable:this identifier_name
     ) {
         self.cursor = cursor
         self.cwd = cwd
         self.additionalDirectories = additionalDirectories
+        self.archived = archived
         self._meta = _meta
     }
 }
@@ -113,6 +172,9 @@ public struct ForkSessionRequest: Codable, Sendable, Hashable {
     /// The ID of the session to fork.
     public let sessionId: SessionId
 
+    /// **UNSTABLE** - Optional cursor ID specifying the point in history to fork from.
+    public let cursorId: CursorId?
+
     /// The working directory for the new forked session.
     public let cwd: String
 
@@ -122,28 +184,33 @@ public struct ForkSessionRequest: Codable, Sendable, Hashable {
     /// Additional directories to include in the session context.
     public let additionalDirectories: [String]?
 
+    /// Optional system prompt configuration.
+    public let systemPrompt: SystemPrompt?
+
+    /// **UNSTABLE** - Optional initial session configuration option values.
+    public let configOptions: [InitialSessionConfigOption]?
+
     /// Optional metadata for protocol extensibility.
     public let _meta: JsonValue? // swiftlint:disable:this identifier_name
 
     /// Creates a fork session request.
-    ///
-    /// - Parameters:
-    ///   - sessionId: The ID of the session to fork
-    ///   - cwd: The working directory for the new session
-    ///   - mcpServers: Optional list of MCP servers to connect
-    ///   - additionalDirectories: Optional additional directories
-    ///   - _meta: Optional metadata for protocol extensibility
     public init(
         sessionId: SessionId,
+        cursorId: CursorId? = nil,
         cwd: String,
         mcpServers: [McpServer]? = nil,
         additionalDirectories: [String]? = nil,
+        systemPrompt: SystemPrompt? = nil,
+        configOptions: [InitialSessionConfigOption]? = nil,
         _meta: JsonValue? = nil // swiftlint:disable:this identifier_name
     ) {
         self.sessionId = sessionId
+        self.cursorId = cursorId
         self.cwd = cwd
         self.mcpServers = mcpServers
         self.additionalDirectories = additionalDirectories
+        self.systemPrompt = systemPrompt
+        self.configOptions = configOptions
         self._meta = _meta
     }
 }
@@ -223,28 +290,31 @@ public struct ResumeSessionRequest: Codable, Sendable, Hashable {
     /// Additional directories to include in the session context.
     public let additionalDirectories: [String]?
 
+    /// Optional system prompt configuration.
+    public let systemPrompt: SystemPrompt?
+
+    /// **UNSTABLE** - Optional initial session configuration option values.
+    public let configOptions: [InitialSessionConfigOption]?
+
     /// Optional metadata for protocol extensibility.
     public let _meta: JsonValue? // swiftlint:disable:this identifier_name
 
     /// Creates a resume session request.
-    ///
-    /// - Parameters:
-    ///   - sessionId: The ID of the session to resume
-    ///   - cwd: The working directory for the session
-    ///   - mcpServers: Optional list of MCP servers to connect
-    ///   - additionalDirectories: Optional additional directories
-    ///   - _meta: Optional metadata for protocol extensibility
     public init(
         sessionId: SessionId,
         cwd: String,
         mcpServers: [McpServer]? = nil,
         additionalDirectories: [String]? = nil,
+        systemPrompt: SystemPrompt? = nil,
+        configOptions: [InitialSessionConfigOption]? = nil,
         _meta: JsonValue? = nil // swiftlint:disable:this identifier_name
     ) {
         self.sessionId = sessionId
         self.cwd = cwd
         self.mcpServers = mcpServers
         self.additionalDirectories = additionalDirectories
+        self.systemPrompt = systemPrompt
+        self.configOptions = configOptions
         self._meta = _meta
     }
 }
@@ -327,6 +397,163 @@ public struct CloseSessionResponse: Codable, Sendable, Hashable {
     ///
     /// - Parameter _meta: Optional metadata for protocol extensibility
     public init(_meta: JsonValue? = nil) { // swiftlint:disable:this identifier_name
+        self._meta = _meta
+    }
+}
+
+// MARK: - Session Status (`session/status`)
+
+/// **UNSTABLE** - Request parameters for querying a session's lifecycle status (`session/status`).
+public struct SessionStatusRequest: AcpRequest, AcpWithSessionId, Codable, Sendable, Hashable {
+    public let sessionId: SessionId
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        sessionId: SessionId,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.sessionId = sessionId
+        self._meta = _meta
+    }
+}
+
+/// **UNSTABLE** - Response from `session/status`.
+public struct SessionStatusResponse: AcpResponse, Codable, Sendable, Hashable {
+    public let status: SessionStatus
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        status: SessionStatus,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.status = status
+        self._meta = _meta
+    }
+}
+
+// MARK: - Session Options (`session/options`)
+
+/// **UNSTABLE** - Request parameters for querying available modes and config options (`session/options`).
+public struct SessionOptionsRequest: AcpRequest, Codable, Sendable, Hashable {
+    /// Working directory to evaluate options for
+    public let cwd: String
+
+    /// Optional additional directories
+    public let additionalDirectories: [String]?
+
+    /// Optional existing session ID
+    public let sessionId: SessionId?
+
+    /// Optional metadata
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        cwd: String,
+        additionalDirectories: [String]? = nil,
+        sessionId: SessionId? = nil,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.cwd = cwd
+        self.additionalDirectories = additionalDirectories
+        self.sessionId = sessionId
+        self._meta = _meta
+    }
+}
+
+/// **UNSTABLE** - Response from `session/options`.
+public struct SessionOptionsResponse: AcpResponse, Codable, Sendable, Hashable {
+    public let modes: SessionModeState?
+    public let configOptions: [SessionConfigOption]?
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        modes: SessionModeState? = nil,
+        configOptions: [SessionConfigOption]? = nil,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.modes = modes
+        self.configOptions = configOptions
+        self._meta = _meta
+    }
+}
+
+// MARK: - Set Session Title (`session/set_title`)
+
+/// **UNSTABLE** - Request parameters for updating a session's title (`session/set_title`).
+public struct SetSessionTitleRequest: AcpRequest, AcpWithSessionId, Codable, Sendable, Hashable {
+    public let sessionId: SessionId
+    public let title: String
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        sessionId: SessionId,
+        title: String,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.sessionId = sessionId
+        self.title = title
+        self._meta = _meta
+    }
+}
+
+/// **UNSTABLE** - Response from `session/set_title`.
+public struct SetSessionTitleResponse: AcpResponse, Codable, Sendable, Hashable {
+    public let title: String
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        title: String,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.title = title
+        self._meta = _meta
+    }
+}
+
+// MARK: - Archive / Unarchive Session (`session/archive`, `session/unarchive`)
+
+/// **UNSTABLE** - Request parameters for archiving a session (`session/archive`).
+public struct ArchiveSessionRequest: AcpRequest, AcpWithSessionId, Codable, Sendable, Hashable {
+    public let sessionId: SessionId
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        sessionId: SessionId,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.sessionId = sessionId
+        self._meta = _meta
+    }
+}
+
+/// **UNSTABLE** - Response from `session/archive`.
+public struct ArchiveSessionResponse: AcpResponse, Codable, Sendable, Hashable {
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(_meta: MetaField? = nil) { // swiftlint:disable:this identifier_name
+        self._meta = _meta
+    }
+}
+
+/// **UNSTABLE** - Request parameters for unarchiving a session (`session/unarchive`).
+public struct UnarchiveSessionRequest: AcpRequest, AcpWithSessionId, Codable, Sendable, Hashable {
+    public let sessionId: SessionId
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(
+        sessionId: SessionId,
+        _meta: MetaField? = nil // swiftlint:disable:this identifier_name
+    ) {
+        self.sessionId = sessionId
+        self._meta = _meta
+    }
+}
+
+/// **UNSTABLE** - Response from `session/unarchive`.
+public struct UnarchiveSessionResponse: AcpResponse, Codable, Sendable, Hashable {
+    public let _meta: MetaField? // swiftlint:disable:this identifier_name
+
+    public init(_meta: MetaField? = nil) { // swiftlint:disable:this identifier_name
         self._meta = _meta
     }
 }

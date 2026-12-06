@@ -39,6 +39,29 @@ public protocol Client: Sendable {
     /// - Parameter update: The session update notification
     func onSessionUpdate(_ update: SessionUpdate) async
 
+    /// Called when the agent sends a session update with its session identifier.
+    ///
+    /// Default implementation forwards to ``onSessionUpdate(_:)``.
+    ///
+    /// - Parameters:
+    ///   - sessionId: The session identifier associated with the update
+    ///   - update: The session update notification
+    func onSessionUpdate(sessionId: SessionId, _ update: SessionUpdate) async
+
+    /// Called when the agent sends an `auth/status_update` notification.
+    ///
+    /// Default implementation does nothing.
+    ///
+    /// - Parameter notification: The authentication status update notification
+    func onAuthStatusUpdate(_ notification: AuthStatusUpdateNotification) async
+
+    /// Called when the agent sends an `elicitation/complete` notification.
+    ///
+    /// Default implementation does nothing.
+    ///
+    /// - Parameter notification: The elicitation completion notification
+    func onElicitationComplete(_ notification: CompleteElicitationNotification) async
+
     /// Called when the connection to the agent is established.
     ///
     /// Default implementation does nothing.
@@ -60,6 +83,17 @@ public extension Client {
 
     /// Default session update handler does nothing.
     func onSessionUpdate(_ update: SessionUpdate) async {}
+
+    /// Default session-scoped update handler forwards to ``onSessionUpdate(_:)``.
+    func onSessionUpdate(sessionId: SessionId, _ update: SessionUpdate) async {
+        await onSessionUpdate(update)
+    }
+
+    /// Default auth status update handler does nothing.
+    func onAuthStatusUpdate(_ notification: AuthStatusUpdateNotification) async {}
+
+    /// Default elicitation complete handler does nothing.
+    func onElicitationComplete(_ notification: CompleteElicitationNotification) async {}
 
     /// Default connected handler does nothing.
     func onConnected() async {}

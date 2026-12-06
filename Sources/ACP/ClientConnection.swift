@@ -273,6 +273,146 @@ public actor ClientConnection {
         return try await resumeSession(request: ResumeSessionRequest(sessionId: sessionId, cwd: cwd))
     }
 
+    /// Delete a session from history (`session/delete`).
+    public func deleteSession(request: DeleteSessionRequest) async throws -> DeleteSessionResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.deleteSession(request: request)
+    }
+
+    /// Delete a session from history by session ID (convenience method).
+    public func deleteSession(sessionId: SessionId) async throws -> DeleteSessionResponse {
+        return try await deleteSession(request: DeleteSessionRequest(sessionId: sessionId))
+    }
+
+    /// Close an active session (`session/close`).
+    @available(*, message: "Unstable API - may change without notice")
+    public func closeSession(request: CloseSessionRequest) async throws -> CloseSessionResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.closeSession(request: request)
+    }
+
+    /// Close an active session by session ID (convenience method).
+    @available(*, message: "Unstable API - may change without notice")
+    public func closeSession(sessionId: SessionId) async throws -> CloseSessionResponse {
+        return try await closeSession(request: CloseSessionRequest(sessionId: sessionId))
+    }
+
+    /// **UNSTABLE** - Archive a session (`session/archive`).
+    public func archiveSession(request: ArchiveSessionRequest) async throws -> ArchiveSessionResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.archiveSession(request: request)
+    }
+
+    /// **UNSTABLE** - Archive a session by session ID (convenience method).
+    public func archiveSession(sessionId: SessionId) async throws -> ArchiveSessionResponse {
+        return try await archiveSession(request: ArchiveSessionRequest(sessionId: sessionId))
+    }
+
+    /// **UNSTABLE** - Unarchive a session (`session/unarchive`).
+    public func unarchiveSession(request: UnarchiveSessionRequest) async throws -> UnarchiveSessionResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.unarchiveSession(request: request)
+    }
+
+    /// **UNSTABLE** - Unarchive a session by session ID (convenience method).
+    public func unarchiveSession(sessionId: SessionId) async throws -> UnarchiveSessionResponse {
+        return try await unarchiveSession(request: UnarchiveSessionRequest(sessionId: sessionId))
+    }
+
+    /// **UNSTABLE** - Query a session's lifecycle status (`session/status`).
+    public func sessionStatus(request: SessionStatusRequest) async throws -> SessionStatusResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.sessionStatus(request: request)
+    }
+
+    /// **UNSTABLE** - Query a session's lifecycle status by session ID (convenience method).
+    public func sessionStatus(sessionId: SessionId) async throws -> SessionStatusResponse {
+        return try await sessionStatus(request: SessionStatusRequest(sessionId: sessionId))
+    }
+
+    /// **UNSTABLE** - Query available session modes and configuration options (`session/options`).
+    public func sessionOptions(request: SessionOptionsRequest) async throws -> SessionOptionsResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.sessionOptions(request: request)
+    }
+
+    /// **UNSTABLE** - Set a session's display title (`session/set_title`).
+    public func setSessionTitle(request: SetSessionTitleRequest) async throws -> SetSessionTitleResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.setSessionTitle(request: request)
+    }
+
+    /// **UNSTABLE** - Set a session's display title (convenience method).
+    public func setSessionTitle(sessionId: SessionId, title: String) async throws -> SetSessionTitleResponse {
+        return try await setSessionTitle(request: SetSessionTitleRequest(sessionId: sessionId, title: title))
+    }
+
+    // MARK: - Authentication Operations
+
+    /// Authenticate with the agent using a specific authentication method (`authenticate`).
+    public func authenticate(request: AuthenticateRequest) async throws -> AuthenticateResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.authenticate(request: request)
+    }
+
+    /// Authenticate with the agent by method ID (convenience method).
+    public func authenticate(methodId: AuthMethodId) async throws -> AuthenticateResponse {
+        return try await authenticate(request: AuthenticateRequest(methodId: methodId))
+    }
+
+    /// Terminate the current authenticated session (`logout`).
+    public func logout(request: LogoutRequest = LogoutRequest()) async throws -> LogoutResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.logout(request: request)
+    }
+
+    /// **UNSTABLE** - Query the agent's current authentication status (`auth/status`).
+    public func authStatus(request: AuthStatusRequest = AuthStatusRequest()) async throws -> AuthStatusResponse {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        return try await protocolLayer.authStatus(request: request)
+    }
+
+    // MARK: - MCP-over-ACP Operations
+
+    /// **UNSTABLE** - Send an `mcp/message` notification from client to agent for an active MCP request.
+    public func sendMcpMessageNotification(_ notification: MessageMcpNotification) async throws {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        try await protocolLayer.sendMcpMessageNotification(notification: notification)
+    }
+
     // MARK: - Session Mode (Unstable API)
 
     /// **UNSTABLE** - Set the mode for a session.
@@ -400,15 +540,43 @@ public actor ClientConnection {
 
     /// Send a prompt to the agent.
     ///
-    /// - Parameter request: The prompt request
+    /// - Parameters:
+    ///   - request: The prompt request
+    ///   - timeoutSeconds: Optional timeout override in seconds (uses connection default if `nil`, or `.infinity` for no timeout)
     /// - Returns: The prompt response
     /// - Throws: Error if prompt fails
-    public func prompt(request: PromptRequest) async throws -> PromptResponse {
+    public func prompt(
+        request: PromptRequest,
+        timeoutSeconds: TimeInterval? = nil
+    ) async throws -> PromptResponse {
         guard state == .connected else {
             throw ClientError.notConnected
         }
 
-        return try await protocolLayer.prompt(request: request)
+        return try await protocolLayer.prompt(request: request, timeoutSeconds: timeoutSeconds)
+    }
+
+    /// Cancel an active prompt turn for the specified session.
+    ///
+    /// - Parameter sessionId: The session identifier to cancel
+    /// - Throws: Error if not connected or notification fails to send
+    public func cancel(sessionId: SessionId) async throws {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        try await protocolLayer.sendCancel(notification: CancelNotification(sessionId: sessionId))
+    }
+
+    /// Cancel an in-flight request by its JSON-RPC request ID (`$/cancel_request`).
+    public func cancelRequest(requestId: RequestId, meta: MetaField? = nil) async throws {
+        guard state == .connected else {
+            throw ClientError.notConnected
+        }
+
+        try await protocolLayer.sendCancelRequest(
+            notification: CancelRequestNotification(requestId: requestId, meta: meta)
+        )
     }
 
     // MARK: - Notification Handling
@@ -417,6 +585,14 @@ public actor ClientConnection {
     private func registerNotificationHandlers() async {
         await protocolLayer.onNotification(method: "session/update") { [weak self] notification in
             await self?.handleSessionUpdate(notification)
+        }
+
+        await protocolLayer.onNotification(method: "auth/status_update") { [weak self] notification in
+            await self?.handleAuthStatusUpdate(notification)
+        }
+
+        await protocolLayer.onNotification(method: "elicitation/complete") { [weak self] notification in
+            await self?.handleElicitationComplete(notification)
         }
     }
 
@@ -432,40 +608,127 @@ public actor ClientConnection {
                 let response = try await sessionOps.requestPermissions(
                     toolCall: request.toolCall,
                     permissions: request.options,
-                    meta: nil
+                    meta: request._meta
                 )
 
                 return response
             }
         }
 
-        // Register file system handlers if client supports them
+        // Register file system handlers if client supports them (both ACP v1 snake_case and legacy camelCase)
         if let fsOps = client as? FileSystemOperations {
-            // Read text file handler
-            await protocolLayer.onRequest(
-                method: "fs/readTextFile",
-                requestType: ReadTextFileRequest.self
-            ) { request in
-                let response = try await fsOps.readTextFile(
+            let readHandler: @Sendable (ReadTextFileRequest) async throws -> ReadTextFileResponse = { request in
+                try await fsOps.readTextFile(
                     path: request.path,
                     line: request.line,
                     limit: request.limit,
                     meta: request._meta
                 )
-                return response
             }
-
-            // Write text file handler
-            await protocolLayer.onRequest(
-                method: "fs/writeTextFile",
-                requestType: WriteTextFileRequest.self
-            ) { request in
-                let response = try await fsOps.writeTextFile(
+            let writeHandler: @Sendable (WriteTextFileRequest) async throws -> WriteTextFileResponse = { request in
+                try await fsOps.writeTextFile(
                     path: request.path,
                     content: request.content,
                     meta: request._meta
                 )
-                return response
+            }
+
+            await protocolLayer.onRequest(
+                method: "fs/read_text_file",
+                requestType: ReadTextFileRequest.self,
+                handler: readHandler
+            )
+            await protocolLayer.onRequest(
+                method: "fs/readTextFile",
+                requestType: ReadTextFileRequest.self,
+                handler: readHandler
+            )
+            await protocolLayer.onRequest(
+                method: "fs/write_text_file",
+                requestType: WriteTextFileRequest.self,
+                handler: writeHandler
+            )
+            await protocolLayer.onRequest(
+                method: "fs/writeTextFile",
+                requestType: WriteTextFileRequest.self,
+                handler: writeHandler
+            )
+        }
+
+        // Register terminal handlers if client supports them (both ACP v1 snake_case and legacy camelCase)
+        if let termOps = client as? TerminalOperations {
+            await protocolLayer.onRequest(
+                method: "terminal/create",
+                requestType: CreateTerminalRequest.self
+            ) { request in
+                try await termOps.terminalCreate(request: request)
+            }
+            await protocolLayer.onRequest(
+                method: "terminal/output",
+                requestType: TerminalOutputRequest.self
+            ) { request in
+                try await termOps.terminalOutput(
+                    sessionId: request.sessionId,
+                    terminalId: request.terminalId,
+                    meta: request._meta
+                )
+            }
+            await protocolLayer.onRequest(
+                method: "terminal/release",
+                requestType: ReleaseTerminalRequest.self
+            ) { request in
+                try await termOps.terminalRelease(
+                    sessionId: request.sessionId,
+                    terminalId: request.terminalId,
+                    meta: request._meta
+                )
+            }
+            let waitHandler: @Sendable (WaitForTerminalExitRequest) async throws -> WaitForTerminalExitResponse = { request in
+                try await termOps.terminalWaitForExit(
+                    sessionId: request.sessionId,
+                    terminalId: request.terminalId,
+                    meta: request._meta
+                )
+            }
+            await protocolLayer.onRequest(
+                method: "terminal/wait_for_exit",
+                requestType: WaitForTerminalExitRequest.self,
+                handler: waitHandler
+            )
+            await protocolLayer.onRequest(
+                method: "terminal/waitForExit",
+                requestType: WaitForTerminalExitRequest.self,
+                handler: waitHandler
+            )
+            await protocolLayer.onRequest(
+                method: "terminal/kill",
+                requestType: KillTerminalCommandRequest.self
+            ) { request in
+                try await termOps.terminalKill(
+                    sessionId: request.sessionId,
+                    terminalId: request.terminalId,
+                    meta: request._meta
+                )
+            }
+        }
+
+        // Register elicitation handler if client supports ElicitationOperations
+        if let elicitationOps = client as? ElicitationOperations {
+            await protocolLayer.onRequest(
+                method: "elicitation/create",
+                requestType: CreateElicitationRequest.self
+            ) { request in
+                try await elicitationOps.createElicitation(request: request)
+            }
+        }
+
+        // Register MCP-over-ACP handler if client supports McpOperations
+        if let mcpOps = client as? McpOperations {
+            await protocolLayer.onRequest(
+                method: "mcp/message",
+                requestType: MessageMcpRequest.self
+            ) { request in
+                try await mcpOps.handleMcpMessage(request: request)
             }
         }
     }
@@ -485,7 +748,7 @@ public actor ClientConnection {
             }
 
             let notificationParams = try JSONDecoder().decode(NotificationParams.self, from: data)
-            await client.onSessionUpdate(notificationParams.update)
+            await client.onSessionUpdate(sessionId: SessionId(value: notificationParams.sessionId), notificationParams.update)
         } catch {
             // Log decode errors only if debugging
             #if DEBUG
@@ -494,6 +757,40 @@ public actor ClientConnection {
                let jsonString = String(data: data, encoding: .utf8) {
                 print("⚠️ Raw params: \(jsonString)")
             }
+            #endif
+        }
+    }
+
+    /// Handle an `auth/status_update` notification.
+    private func handleAuthStatusUpdate(_ notification: JsonRpcNotification) async {
+        guard let params = notification.params else { return }
+
+        do {
+            let data = try JSONEncoder().encode(params)
+            let update = try JSONDecoder().decode(AuthStatusUpdateNotification.self, from: data)
+            await client.onAuthStatusUpdate(update)
+        } catch {
+            #if DEBUG
+            print("⚠️ Failed to decode auth/status_update: \(error)")
+            #endif
+        }
+    }
+
+    /// Handle an `elicitation/complete` notification.
+    private func handleElicitationComplete(_ notification: JsonRpcNotification) async {
+        guard let params = notification.params else { return }
+
+        do {
+            let data = try JSONEncoder().encode(params)
+            let completion = try JSONDecoder().decode(CompleteElicitationNotification.self, from: data)
+            if let elicitationOps = client as? ElicitationOperations {
+                await elicitationOps.onElicitationComplete(completion)
+            } else {
+                await client.onElicitationComplete(completion)
+            }
+        } catch {
+            #if DEBUG
+            print("⚠️ Failed to decode elicitation/complete: \(error)")
             #endif
         }
     }

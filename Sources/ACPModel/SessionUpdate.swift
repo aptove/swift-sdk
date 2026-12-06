@@ -72,8 +72,32 @@ public enum SessionUpdate: Codable, Sendable, Hashable {
     /// **UNSTABLE** - A plan update with richer format support and plan identity
     case planUpdateV2(PlanUpdateV2)
 
-    /// **UNSTABLE** - Signals that a plan has been dismissed/removed
+    /// Signals that a plan has been dismissed/removed
     case planRemoved(PlanRemovedUpdate)
+
+    /// Operational notice or status alert
+    case notice(Notice)
+
+    /// Context compaction lifecycle update
+    case compactionUpdate(CompactionUpdate)
+
+    /// Streamed chunk of a context compaction summary
+    case compactionSummaryChunk(CompactionSummaryChunk)
+
+    /// **UNSTABLE** - Suggested follow-up user prompts
+    case promptSuggestionsUpdate(PromptSuggestionsUpdate)
+
+    /// **UNSTABLE** - Addressable session history cursor update
+    case cursorUpdate(CursorUpdate)
+
+    /// Notification that the parent session created or updated a child subagent session
+    case subagentUpdate(SubagentUpdate)
+
+    /// Message exchanged between sessions (e.g. parent and subagent)
+    case sessionMessage(SessionMessage)
+
+    /// Streamed content chunk for an inter-session message
+    case sessionMessageChunk(SessionMessageChunk)
 
     /// Unknown session update type for forward compatibility
     case unknown(UnknownSessionUpdate)
@@ -115,8 +139,25 @@ public enum SessionUpdate: Codable, Sendable, Hashable {
             self = .planUpdateV2(try PlanUpdateV2(from: decoder))
         case "plan_removed":
             self = .planRemoved(try PlanRemovedUpdate(from: decoder))
+        case "notice":
+            self = .notice(try Notice(from: decoder))
+        case "compaction_update":
+            self = .compactionUpdate(try CompactionUpdate(from: decoder))
+        case "compaction_summary_chunk":
+            self = .compactionSummaryChunk(try CompactionSummaryChunk(from: decoder))
+        case "prompt_suggestions_update":
+            self = .promptSuggestionsUpdate(try PromptSuggestionsUpdate(from: decoder))
+        case "cursor_update":
+            self = .cursorUpdate(try CursorUpdate(from: decoder))
+        case "subagent_update":
+            self = .subagentUpdate(try SubagentUpdate(from: decoder))
+        case "session_message":
+            self = .sessionMessage(try SessionMessage(from: decoder))
+        case "session_message_chunk":
+            self = .sessionMessageChunk(try SessionMessageChunk(from: decoder))
         default:
-            self = .unknown(UnknownSessionUpdate(sessionUpdateType: typeString))
+            let rawData = try? decoder.singleValueContainer().decode(JsonValue.self)
+            self = .unknown(UnknownSessionUpdate(sessionUpdateType: typeString, rawData: rawData))
         }
     }
 
@@ -148,9 +189,30 @@ public enum SessionUpdate: Codable, Sendable, Hashable {
             try update.encode(to: encoder)
         case .planRemoved(let update):
             try update.encode(to: encoder)
+        case .notice(let update):
+            try update.encode(to: encoder)
+        case .compactionUpdate(let update):
+            try update.encode(to: encoder)
+        case .compactionSummaryChunk(let update):
+            try update.encode(to: encoder)
+        case .promptSuggestionsUpdate(let update):
+            try update.encode(to: encoder)
+        case .cursorUpdate(let update):
+            try update.encode(to: encoder)
+        case .subagentUpdate(let update):
+            try update.encode(to: encoder)
+        case .sessionMessage(let update):
+            try update.encode(to: encoder)
+        case .sessionMessageChunk(let update):
+            try update.encode(to: encoder)
         case .unknown(let update):
-            var container = encoder.container(keyedBy: CodingKeys.self)
-            try container.encode(update.sessionUpdateType, forKey: .sessionUpdate)
+            if let rawData = update.rawData {
+                var single = encoder.singleValueContainer()
+                try single.encode(rawData)
+            } else {
+                var container = encoder.container(keyedBy: CodingKeys.self)
+                try container.encode(update.sessionUpdateType, forKey: .sessionUpdate)
+            }
         }
     }
 }

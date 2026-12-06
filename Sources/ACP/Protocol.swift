@@ -96,6 +96,9 @@ public actor Protocol {
     /// Pending outgoing requests awaiting responses (requests we sent)
     private var pendingOutgoingRequests: [RequestId: CheckedContinuation<JsonRpcResponse, Error>] = [:]
 
+    /// Timeout tasks for pending outgoing requests
+    private var pendingTimeoutTasks: [RequestId: Task<Void, Never>] = [:]
+
     /// Pending incoming requests being processed (requests we received)
     private var pendingIncomingRequests: [RequestId: Task<Void, Never>] = [:]
 
@@ -156,9 +159,6 @@ public actor Protocol {
     ///
     /// - Throws: ProtocolError if the transport fails to start
     public func start() async throws {
-        // Register built-in cancel request handler
-        registerCancelRequestHandler()
-
         // Start transport
         try await transport.start()
 
@@ -178,6 +178,12 @@ public actor Protocol {
         // Cancel message processing
         messageTask?.cancel()
         messageTask = nil
+
+        // Cancel all timeout tasks
+        for (_, task) in pendingTimeoutTasks {
+            task.cancel()
+        }
+        pendingTimeoutTasks.removeAll()
 
         // Fail all pending outgoing requests
         for (_, continuation) in pendingOutgoingRequests {
@@ -200,13 +206,6 @@ public actor Protocol {
     }
 
     // MARK: - Cancellation Support
-
-    /// Registers the built-in handler for cancel request notifications.
-    private func registerCancelRequestHandler() {
-        notificationHandlers["$/cancel_request"] = { [weak self] notification in
-            await self?.handleCancelRequest(notification)
-        }
-    }
 
     /// Handles an incoming cancel request notification.
     private func handleCancelRequest(_ notification: JsonRpcNotification) async {
@@ -248,6 +247,11 @@ public actor Protocol {
 
     /// Cancels all pending outgoing requests (requests we are waiting for).
     public func cancelPendingOutgoingRequests(error: Error = CancellationError()) async {
+        for (_, task) in pendingTimeoutTasks {
+            task.cancel()
+        }
+        pendingTimeoutTasks.removeAll()
+
         for (_, continuation) in pendingOutgoingRequests {
             continuation.resume(throwing: error)
         }
@@ -303,33 +307,33 @@ public actor Protocol {
                 // Store continuation FIRST (before sending request)
                 self.pendingOutgoingRequests[requestId] = continuation
 
-                // Start a task to send the request and handle timeout
+                // Schedule timeout task if finite and within UInt64 nanosecond range (~292 years)
+                let maxSleepSeconds = 86_400.0 * 365.0
+                if effectiveTimeout.isFinite && effectiveTimeout > 0 && effectiveTimeout <= maxSleepSeconds {
+                    let delayNanoseconds = UInt64(effectiveTimeout * 1_000_000_000)
+                    let timeoutTask = Task { [weak self] in
+                        do {
+                            try await Task.sleep(nanoseconds: delayNanoseconds)
+                        } catch {
+                            return
+                        }
+                        guard !Task.isCancelled, let self else { return }
+                        await self.handleTimeout(requestId: requestId, method: method)
+                    }
+                    self.pendingTimeoutTasks[requestId] = timeoutTask
+                }
+
+                // Start a task to send the request
                 Task { [weak self] in
                     guard let self = self else {
                         return
                     }
 
                     do {
-                        // Send the request
                         try await self.transport.send(message)
-
-                        // Start timeout monitoring with cancellation checks
-                        // Use smaller sleep intervals to respond to cancellation faster
-                        let startTime = Date()
-                        while Date().timeIntervalSince(startTime) < effectiveTimeout {
-                            // Check for cancellation
-                            if Task.isCancelled {
-                                return
-                            }
-                            try await Task.sleep(nanoseconds: 50_000_000) // 50ms intervals
-                        }
-
-                        // If we get here, timeout occurred (request still pending)
-                        await self.handleTimeout(requestId: requestId, method: method)
                     } catch is CancellationError {
                         // Task was cancelled - this is expected
                     } catch {
-                        // Transport error
                         await self.handleTransportError(requestId: requestId, error: error)
                     }
                 }
@@ -352,6 +356,7 @@ public actor Protocol {
     /// This method sends a cancel notification and waits briefly (up to gracefulCancellationTimeoutSeconds)
     /// for the request to complete gracefully. If the request doesn't complete in time, it's forcibly cancelled.
     private func handleRequestCancellation(requestId: RequestId) async {
+        pendingTimeoutTasks.removeValue(forKey: requestId)?.cancel()
         // Send cancel notification to the other side
         await sendCancelNotification(requestId: requestId)
 
@@ -368,6 +373,7 @@ public actor Protocol {
         }
 
         // Graceful timeout expired - force cancel if still pending
+        pendingTimeoutTasks.removeValue(forKey: requestId)?.cancel()
         if let continuation = pendingOutgoingRequests.removeValue(forKey: requestId) {
             continuation.resume(throwing: CancellationError())
         }
@@ -375,6 +381,7 @@ public actor Protocol {
 
     /// Handle request timeout.
     private func handleTimeout(requestId: RequestId, method: String) {
+        pendingTimeoutTasks.removeValue(forKey: requestId)
         if let continuation = pendingOutgoingRequests.removeValue(forKey: requestId) {
             continuation.resume(throwing: ProtocolError.timeout(method: method, requestId: requestId))
         }
@@ -382,6 +389,7 @@ public actor Protocol {
 
     /// Handle transport error during request.
     private func handleTransportError(requestId: RequestId, error: Error) {
+        pendingTimeoutTasks.removeValue(forKey: requestId)?.cancel()
         if let continuation = pendingOutgoingRequests.removeValue(forKey: requestId) {
             continuation.resume(throwing: error)
         }
@@ -561,6 +569,7 @@ public actor Protocol {
 
     /// Handles an incoming response.
     private func handleResponse(_ response: JsonRpcResponse) async {
+        pendingTimeoutTasks.removeValue(forKey: response.id)?.cancel()
         guard let continuation = pendingOutgoingRequests.removeValue(forKey: response.id) else {
             errorContinuation?.yield(.invalidResponseId(response.id))
             return
@@ -571,6 +580,9 @@ public actor Protocol {
 
     /// Handles an incoming error response.
     private func handleError(_ error: JsonRpcError) async {
+        if let id = error.id {
+            pendingTimeoutTasks.removeValue(forKey: id)?.cancel()
+        }
         guard let id = error.id,
               let continuation = pendingOutgoingRequests.removeValue(forKey: id) else {
             if let id = error.id {
@@ -600,6 +612,11 @@ public actor Protocol {
 
     /// Handles an incoming notification.
     private func handleNotification(_ notification: JsonRpcNotification) async {
+        // Always process built-in $/cancel_request cancellation in addition to any registered handler
+        if notification.method == "$/cancel_request" {
+            await handleCancelRequest(notification)
+        }
+
         guard let handler = notificationHandlers[notification.method] else {
             // Log warning for unhandled notification
             return
