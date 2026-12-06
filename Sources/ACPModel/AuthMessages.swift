@@ -45,9 +45,16 @@ public enum AuthMethod: Codable, Sendable, Hashable {
             let type = typeString.flatMap { AuthMethodType(rawValue: $0) }
 
             switch type {
-            case .agent, .none:
-                // Default to agent if no type specified
+            case .agent:
                 self = .agent(try AgentAuthMethod(from: decoder))
+            case .none:
+                if typeString != nil {
+                    // Unrecognized type string — decode as unknown for forward compatibility
+                    self = .unknown(try UnknownAuthMethod(from: decoder))
+                } else {
+                    // No type field at all — default to agent
+                    self = .agent(try AgentAuthMethod(from: decoder))
+                }
             case .envVar:
                 self = .envVar(try EnvVarAuthMethod(from: decoder))
             case .terminal:

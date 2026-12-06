@@ -361,6 +361,89 @@ internal final class AuthMessagesTests: XCTestCase {
         XCTAssertEqual(set.count, 1)
     }
 
+    // MARK: - Unknown AuthMethod Tests
+
+    func testAuthMethodDecodeUnknownType() throws {
+        let json = """
+        {
+            "type": "biometric",
+            "id": "face-id",
+            "name": "Face ID Auth",
+            "description": "Authenticate via biometrics"
+        }
+        """
+        let data = json.data(using: .utf8)!
+        let method = try JSONDecoder().decode(AuthMethod.self, from: data)
+
+        if case .unknown(let unknownMethod) = method {
+            XCTAssertEqual(unknownMethod.id.value, "face-id")
+            XCTAssertEqual(unknownMethod.name, "Face ID Auth")
+            XCTAssertEqual(unknownMethod.type, "biometric")
+            XCTAssertEqual(unknownMethod.description, "Authenticate via biometrics")
+        } else {
+            XCTFail("Expected unknown auth method, got \(method)")
+        }
+    }
+
+    func testAuthMethodRoundTripAgent() throws {
+        let method = AuthMethod.agent(AgentAuthMethod(
+            id: "oauth", name: "OAuth", description: "OAuth flow", type: "agent"
+        ))
+        let data = try JSONEncoder().encode(method)
+        let decoded = try JSONDecoder().decode(AuthMethod.self, from: data)
+        XCTAssertEqual(decoded, method)
+    }
+
+    func testAuthMethodRoundTripEnvVar() throws {
+        let method = AuthMethod.envVar(EnvVarAuthMethod(
+            id: "key", name: "API Key",
+            vars: [AuthEnvVar(name: "API_KEY", secret: true)]
+        ))
+        let data = try JSONEncoder().encode(method)
+        let decoded = try JSONDecoder().decode(AuthMethod.self, from: data)
+        XCTAssertEqual(decoded, method)
+    }
+
+    func testAuthMethodRoundTripTerminal() throws {
+        let method = AuthMethod.terminal(TerminalAuthMethod(
+            id: "term", name: "Terminal Login", args: ["--login"]
+        ))
+        let data = try JSONEncoder().encode(method)
+        let decoded = try JSONDecoder().decode(AuthMethod.self, from: data)
+        XCTAssertEqual(decoded, method)
+    }
+
+    func testAuthMethodRoundTripUnknown() throws {
+        let method = AuthMethod.unknown(UnknownAuthMethod(
+            id: "bio", name: "Biometric", type: "biometric"
+        ))
+        let data = try JSONEncoder().encode(method)
+        let decoded = try JSONDecoder().decode(AuthMethod.self, from: data)
+        if case .unknown(let m) = decoded {
+            XCTAssertEqual(m.id.value, "bio")
+            XCTAssertEqual(m.type, "biometric")
+        } else {
+            XCTFail("Expected unknown, got \(decoded)")
+        }
+    }
+
+    func testAuthMethodDecodeArrayWithUnknownType() throws {
+        let json = """
+        [
+            {"type": "agent", "id": "a1", "name": "Agent"},
+            {"type": "biometric", "id": "b1", "name": "Bio"},
+            {"type": "terminal", "id": "t1", "name": "Term"}
+        ]
+        """
+        let methods = try JSONDecoder().decode([AuthMethod].self, from: Data(json.utf8))
+        XCTAssertEqual(methods.count, 3)
+        if case .agent = methods[0] {} else { XCTFail("Expected agent") }
+        if case .unknown(let m) = methods[1] {
+            XCTAssertEqual(m.type, "biometric")
+        } else { XCTFail("Expected unknown") }
+        if case .terminal = methods[2] {} else { XCTFail("Expected terminal") }
+    }
+
     // MARK: - InitializeResponse with AuthMethod Tests
 
     func testInitializeResponseWithDictionaryAuthMethods() throws {
